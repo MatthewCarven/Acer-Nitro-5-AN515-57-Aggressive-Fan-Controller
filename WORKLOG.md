@@ -1,0 +1,258 @@
+# Fan Controller — worklog
+
+## 2026-12-12 — Feasibility: how NitroSense drives the fans
+
+**Machine:** Acer Nitro AN515-57 (Nitro 5), BIOS V1.20 (2023-07-06), i9-11900H,
+RTX 3070 Laptop GPU. NitroSense 3.1.3056 (Store app), plus
+`C:\Program Files\Acer\NitroSense Service` (`PSSvc.exe` runs as the "Predator
+Service", and `PSAdminAgent.exe` is also running).
+
+**How it works:** NitroSense never talks to the fan hardware itself. It calls a
+firmware WMI interface that the BIOS exposes through its ACPI WMI device:
+
+- namespace `root\WMI`, class **`AcerGamingFunction`**, instance `ACPI\PNP0C14\APGe_0`
+- Linux's `acer-wmi` driver uses the same interface, so its source is a
+  reference for the encodings.
+- It needs admin rights. The Code tab already runs elevated here, because UAC is off.
+
+### Decoded, using read-only getters only
+
+I checked every value against NitroSense's own screen. It was on Custom, with the
+CPU fan at 4347 RPM and the GPU fan at 5172 RPM; the getters returned exactly those numbers.
+
+**Readings:** `GetGamingSysInfo(gmInput)`. In the output, bits 0-7 are the status
+(0 = OK) and bits 8-23 hold the value.
+
+| gmInput | reading                          | seen                          |
+|---------|----------------------------------|-------------------------------|
+| 0x0101  | CPU temperature, °C              | 70-74                         |
+| 0x0201  | CPU fan, RPM                     | 4347                          |
+| 0x0301  | second temperature sensor, °C    | 79                            |
+| 0x0601  | GPU fan, RPM                     | 5172-5263 (live, moves in steps) |
+| 0x0A01  | GPU temperature                  | 0 (always, it seems). Use NVML / nvidia-smi instead (54) |
+| 0x0000  | supported-sensor mask, bits 24-40 | 0x227 = sensors 1, 2, 3, 6, 10 |
+
+The newer Linux encoding, `(sensor << 8) | 0x02`, returns nothing useful on this BIOS.
+This BIOS uses the older `(sensor << 8) | 0x01` form.
+
+**Fan mode:** `GetGamingFanBehavior(mask)`, where the mask is CPU = 0x1 and GPU = 0x8.
+The output holds the modes shifted left by 8: the CPU mode is in bits 8-9 and the GPU
+mode in bits 14-15. The values are 1 = auto, 2 = max and 3 = custom. Both fans read 3,
+which matches NitroSense's "Custom".
+
+**Fan speed:** `GetGamingFanSpeed(index)`, where the index is CPU = 1 and GPU = 4.
+Bits 8-15 hold the percent: the CPU fan read 50 and the GPU fan 40. Indexes 2 and 8
+return status 1, an error.
+
+**Firmware curve:** `GetGamingFanTable()` returns 0. Nothing suggests the EC will run
+a custom curve for us, so the curve has to live in our program.
+
+### Setters: not tried yet
+
+These encodings are inferred from the getters above and from Linux `acer-wmi`:
+
+- `SetGamingFanBehavior(mask | modes << 16)`. In the modes word, the CPU mode is in
+  bits 0-1 and the GPU mode in bits 6-7.
+  - all auto: `0x410009`
+  - all max: `0x820009`
+  - all custom: `0xC30009`
+- `SetGamingFanSpeed(index | percent << 8)`. For example, CPU at 60% is `0x3C01` and
+  GPU at 70% is `0x4604`.
+
+The getter and setter layouts agree with each other, and `0x410009` is the "fans
+back to auto" value that the Linux Predator modules use, so I'm fairly confident.
+The first write test should still be small and easy to undo:
+read the state, set custom, set the CPU fan to a speed it can hear change, read it
+back, then return everything to auto (`0x410009`).
+
+### What our own controller would look like
+
+- A loop every 1-2 s. It reads the CPU temperature (WMI 0x0101) and the GPU
+  temperature (NVML), maps each one through a fan curve with hysteresis, and calls
+  `SetGamingFanSpeed` only when the target changes.
+- NitroSense's own "Custom" mode is one fixed percent per fan, with no curve. A curve
+  driven by temperature is the real gain. It's also relevant that the CPU holds about
+  92 °C under any real load and lowers its clock to stay there (see the notebook's
+  2026-10-21 note), so earlier, harder fan ramps might buy back clock speed.
+- Failsafes: return to auto (`0x410009`) on exit, crash, or loss of readings; keep a
+  minimum fan speed whenever the temperature is high; and reapply settings after
+  sleep/resume and after switching between AC and battery.
+- Conflict: NitroSense's service may overwrite our settings. We need to find out
+  whether leaving NitroSense on Custom is enough, or whether `PSSvc` has to be stopped
+  while ours runs.
+
+## 2026-12-12 — First write test: the setters work
+
+Matthew approved it in chat. The script was `fan-write-test.ps1` in the session scratchpad,
+with `finally` set to return both fans to auto. The baseline was what NitroSense had left:
+both fans on custom, CPU 50%, GPU 40%, 4347 / 5172 RPM.
+
+| step | call | status | result |
+|---|---|---|---|
+| all custom | `SetGamingFanBehavior(0xC30009)` | 0 | modes read 3 / 3 (already custom, so no visible change) |
+| CPU 80% | `SetGamingFanSpeed(0x5001)` | 0 | readback 80%; CPU fan 4347 → **5000 RPM within 1 s**, held for 12 s; Matthew heard it ramp up |
+| all auto | `SetGamingFanBehavior(0x410009)` | 0 | modes read 1 / 1; CPU fan dropped to 3191-3488 RPM, GPU fan to 4285 RPM |
+
+What it showed:
+- **The inferred setter encodings are right.** Mode and speed setters both work, and so does
+  the auto failsafe value.
+- **NitroSense didn't overwrite our setting during the 12 s window.** That's only 12 s, so it
+  doesn't yet tell us about resume, a switch between AC and battery, or opening the app.
+- **The speed percent stays stored after a switch to auto.** CPU still reads 80%, while the
+  fan follows the firmware's own curve. If Matthew picks Custom in NitroSense again,
+  check whether it re-sends its slider value (50%) or uses the stored 80%.
+- **RPM isn't linear in percent.** 50% gave 4347 RPM and 80% gave 5000; the notebook has
+  "max" at about 5,800. The full curve still needs mapping.
+- **The CPU temperature reading is very noisy.** At steady load it jumped 72 → 89 → 76 °C
+  from one second to the next. The control loop needs smoothing (an EMA, or the max over a
+  few seconds) plus hysteresis, or the fans will hunt.
+- The GPU fan's speed setter (index 4) hasn't been exercised yet; only its mode was set.
+
+## 2026-12-12 — Speed sweep, both fans, 100% → 0%
+
+Matthew approved it in chat. The script was `fan-sweep.ps1` in the session scratchpad. It
+set both fans to custom, then stepped both down 10% at a time, holding each step for 8
+samples (about 1 s each). The RPM below is the median of each step's last 4 samples. A heat
+guard would abort the sweep and return the fans to auto if the CPU read ≥ 95 °C, read
+≥ 90 °C three times in a row, or the GPU read ≥ 87 °C. It never tripped. Every sample is in
+`data/fan-sweep-2026-12-12.csv`.
+
+| % | CPU RPM | GPU RPM |
+|---|---|---|
+| 100 | 5660 | 6666 |
+| 90 | 5454 | 6122 |
+| 80 | 5263 | 5882 |
+| 70 | 5084 | 5769 |
+| 60 | 5084 | 5454 |
+| 50 | 4687 | 5263 |
+| 40 | 4477 | 5000 |
+| 30 | 4225 | 4838 |
+| 20 | 3947 | 4545 |
+| 10 | 3703 | 4347 |
+| 0 | 3448 | 4109 |
+
+Every set call returned status 0, and every readback matched the value set. **The GPU fan's
+speed setter (index 4) works.**
+
+What it showed:
+- **Even 0% doesn't stop the fans.** The firmware keeps a floor: about 3450 RPM for the CPU
+  fan and about 4100 for the GPU fan, at today's 70-77 °C. Custom mode only gives a fairly
+  narrow band, about 3450-5660 RPM for the CPU fan and 4100-6670 for the GPU fan. Across
+  it, speed rises roughly linearly, about 22 and 25 RPM per percent.
+- **At 0%, the fans may simply be following the auto curve.** Auto, just before and just
+  after the sweep, read 3448 / 4109: the same as the 0% step. But auto went as low as
+  3191 RPM on the CPU fan after the first test. So 0% is either a fixed floor or the firmware
+  falling back to its own curve. Telling them apart needs a cool machine, or one under load.
+- **The same percent gives different RPM depending on where the fan came from.** At 80%,
+  the CPU fan held 5000 RPM after ramping up from 50% in the first test, but 5263 after
+  stepping down from 90% here. Treat the percent as a setting, not an exact RPM target.
+- **RPM readings come in steps** (5660, 5454, 5263, 5084 …), so 60% and 70% can read
+  the same.
+- Temperatures barely moved over 8 s steps at this light load. The CPU spikes (up to 89 °C)
+  came from the load, not from the fan setting.
+
+## 2026-12-12 — Correction: the sweep's bottom isn't the fans' real minimum
+
+Matthew says he has heard the laptop quieter than the sweep's 10% level, and today is a hot
+day. A read-only check straight after the sweep: on auto, the fans sit at exactly
+**3448 / 4109 RPM** (CPU 73-89 °C at 1-22% load, second sensor 81-83 °C), the same as the
+sweep's 0% step. It's too neat that both fans' even trends land on the auto speed at 0%.
+More likely, custom mode's bottom is tied to the firmware's auto curve, so on a cooler day
+both fans go lower than the sweep shows. In chat I overstated it ("even 0% doesn't stop
+the fans; the firmware keeps a floor"); the table's bottom rows are only today's numbers.
+
+Three possible explanations, and how to tell them apart:
+- **H1:** the percent scales from the current auto speed up to max.
+- **H2:** custom speed = the higher of a fixed mapping and the auto curve, so auto works as a floor.
+- **H3:** a fixed mapping, and today's match was chance.
+
+The test: repeat 0 / 10 / 20% while auto runs at a different speed, either under CPU load
+(auto faster) or from a cold start (auto slower). Under H3, 0% and 10% stay at 3448 / 3703.
+Under H1 and H2 they move with auto. H1 and H2 part at 10-20%: H1 rises above auto, while H2
+stays at auto until the fixed mapping passes it.
+
+What this means for the design either way: the controller's bottom step should hand control
+back to auto (mode 1) rather than set custom 0%, so it's never louder than Acer's own at low
+temperatures.
+
+## 2026-12-12 — First C# version: engine, fanctl, tests
+
+Matthew picked C# and said it's fine to split the work into steps. This step covers the engine,
+a command-line tool and tests. The tray app and start at logon are later steps (TODO.md).
+The project layout follows CopyMaster: `FanController.slnx`, `src/FanController.Core`,
+`src/FanController.Cli` (`fanctl.exe`, with a requireAdministrator manifest), and
+`tests/FanController.Core.Tests` (xUnit). It targets net10.0-windows. The NuGet packages
+(System.Management 10.0.0, xunit 2.9.3) were already cached.
+
+- **Hardware/**: `AcerEncoding` holds the bit layouts as pure functions, tested against every
+  value the laptop gave or accepted today. `AcerGamingWmi` makes the WMI calls through
+  System.Management and checks each status byte. `NvmlGpuTemperature` reads the GPU over
+  P/Invoke to `nvml.dll`. `DryRunFanHardware` reads for real but only pretends to write.
+- **Control/**: `FanCurve` (straight lines between points, null below the first point, which
+  means auto), `TemperatureFilter` (a median of N readings, then exponential smoothing),
+  `FanPolicy` (the highest percent its rules ask for, plus hysteresis), and `FanControlLoop`
+  (one tick: read, filter, decide, then write only what differs from what the firmware
+  reports; it notices changes made by something else; any failure means auto).
+- **Config/**: `FanConfig` is JSON with comments, and unknown keys are refused. The default
+  curves start at 80 °C (CPU) and 70 °C (GPU), so idle is left to auto.
+
+**Found in the first dry run:** starting fanctl heats the CPU sensor itself, to 85 °C raw
+against 69 a second earlier, for about 2 s. Smoothing took the first reading as its starting
+point, so a live run would have spun both fans to custom 65% / 40% for about 5 s. The fix was
+a median-of-5 stage ahead of the smoothing, with smoothing starting from the first full
+median and no fan writes until then. The second dry run filled its window over 4 readings,
+ignored a 74 °C spike, and kept both fans on auto at 65 °C.
+
+**Checks:** 76 tests pass. I planted six bugs one at a time: hysteresis ignored, writing
+every tick, a fail-safe that repeats itself, misread GPU mode bits, smoothing starting from
+the raw reading, and a curve starting one point late. Every one made tests fail. `status` and
+two dry runs against the real firmware wrote nothing. **No live `run` has been done yet**:
+it needs Matthew's OK, and needs some load, or the defaults just leave everything on auto.
+
+Also seen: the firmware's second sensor (0x0301) runs well above the CPU at idle (83-87 °C
+against 63-69 °C). It may sit near the VRM or the charger. Nothing uses it by default.
+
+## 2026-12-12 — First live `fanctl run`, under CPU load
+
+Matthew approved it in chat. `fanctl run --seconds 100` used the default config. A Python
+load (`cpu_load.py` in the session scratchpad) kept all 16 threads busy from about 10 s to
+about 60 s, and each worker stopped itself at a deadline. The full output is in
+`data/live-run-2026-12-12.log`.
+
+| time | raw CPU | smoothed | CPU fan | GPU fan |
+|---|---|---|---|---|
+| 08:07:37 | 59 | 60.0 | auto, 2631 rpm | auto, 3157 rpm |
+| 08:07:45 | **90** (load starts) | 59.8 (median holds) | auto | auto |
+| 08:07:49 | 92 | 80.7 | **43%** | auto |
+| 08:07:55 | 92 | 90.1 | 100%, 5172 rpm | 80%, 5769 rpm |
+| 08:07:57 → 08:08:33 | 92 | 90.7 → 92.0 | 100%, 5660 rpm | 80%, 6000-6122 rpm |
+| 08:08:35 | **63** (load ends) | 92.0 (median holds) | 100% | 80% |
+| 08:08:37 | 62 | 80.8 | 64% | auto |
+| 08:08:38 | 62 | 75.4 | auto, 4761 rpm (coasting down) | auto |
+| 08:09:12 | 59 | 59.0 | auto, 2654 rpm | auto, 3157 rpm |
+| 08:09:13 | | | released to auto, status 0 | |
+
+What it showed:
+- **It works end to end.** The curve took over 4 s after the load began: 2 s in the median,
+  then smoothing up to 80 °C. Both fans were at their curve maximum 10 s after the load
+  began, and every write went through. The fans themselves take about 3-5 s to spin up.
+- **Under full load the CPU sat at 92 °C, even with both fans at maximum.** That's the same
+  92 the notebook recorded on auto in October. The CPU gives up clock speed to hold 92 °C,
+  so **temperature can't show whether more fan helps; clock speed can.** The real test is
+  the same load on auto and on fanctl, comparing `% Processor Performance`.
+- **The fans slowed down fast.** From the end of the load, the CPU fan went 100% → 64% →
+  auto in 3 s, and the GPU fan went to auto after 2 s. The die cools from 92 to 62 °C within
+  a second, so a 4 °C hysteresis hardly delays anything. Bursty loads, such as games, may
+  make the fans swing between auto and 100%. A hold time (keep the speed for N seconds after
+  the curve asks for less) would be the fix; it's on the TODO list. It might be better to
+  keep the fans up anyway while the heatsink is still hot.
+- **Nothing interfered during the run.** fanctl never logged a change made behind its back.
+- **At 59-60 °C idle, auto ran at 2631-2654 / 3157 RPM.** That's below the sweep's custom
+  0% (3448 / 4109, measured at about 72 °C). This fits what Matthew heard; the
+  H1/H2/H3 test (custom 0% at this idle temperature) still has to settle it.
+- **NitroSense put its profile back after the run.** fanctl released the fans to auto at
+  08:09:13 (status 0), and they coasted down on auto. By 08:09:35 they read **Custom, CPU 50%,
+  GPU 40%**: NitroSense's own Custom setting, the one in Matthew's screenshot. NitroSense's
+  window was in the foreground at 08:09:51. **Matthew had switched NitroSense back to Custom
+  himself** once the run was over. So this says nothing about NitroSense acting on its own,
+  and the interference question is still open.

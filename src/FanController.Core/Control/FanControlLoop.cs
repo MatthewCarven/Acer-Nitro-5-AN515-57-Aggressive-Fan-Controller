@@ -1,0 +1,216 @@
+using FanController.Hardware;
+
+namespace FanController.Control;
+
+/// <param name="CpuTemperatureRaw">The CPU sensor's reading this tick, before smoothing.</param>
+/// <param name="Temperatures">Smoothed temperatures; a sensor that couldn't be read is missing.</param>
+/// <param name="CpuPercent">The CPU fan's commanded percent, or null for auto.</param>
+/// <param name="GpuPercent">The GPU fan's commanded percent, or null for auto.</param>
+/// <param name="Error">Why this tick fell back to auto, if it did.</param>
+/// <param name="WarmingUp">The CPU filter is still filling, so the fans were left as they are.</param>
+public sealed record TickResult(
+    DateTimeOffset Time,
+    int? CpuTemperatureRaw,
+    IReadOnlyDictionary<Sensor, double> Temperatures,
+    int? CpuPercent,
+    int? GpuPercent,
+    int? CpuFanRpm,
+    int? GpuFanRpm,
+    string? Error,
+    bool WarmingUp = false);
+
+/// <summary>
+/// One tick: read the sensors, smooth them, decide each fan, and make the firmware match.
+/// Writes only what differs from what the firmware reports, and notices when something else
+/// (NitroSense's service, say) has changed the fans behind its back. Any failure hands both
+/// fans back to the firmware's auto curve.
+/// </summary>
+public sealed class FanControlLoop
+{
+    // A reading outside these is a failed sensor, not a temperature.
+    private const int MinPlausibleC = 1;
+    private const int MaxPlausibleC = 110;
+
+    private static readonly IReadOnlyDictionary<Sensor, double> NoTemperatures = new Dictionary<Sensor, double>();
+
+    private readonly IFanHardware _hardware;
+    private readonly IGpuTemperature? _gpu;
+    private readonly FanPolicy _cpuFan;
+    private readonly FanPolicy _gpuFan;
+    private readonly Dictionary<Sensor, TemperatureFilter> _filters;
+    private readonly Action<string> _log;
+    private readonly Dictionary<Fan, int> _lastSetSpeed = [];
+    private readonly Lock _sync = new();
+    private (FanMode Cpu, FanMode Gpu)? _lastSetModes;
+    private bool _inFailSafe;
+    private bool _released;
+
+    public FanControlLoop(
+        IFanHardware hardware,
+        IGpuTemperature? gpu,
+        FanPolicy cpuFan,
+        FanPolicy gpuFan,
+        double smoothing,
+        int medianWindow = 1,
+        Action<string>? log = null)
+    {
+        if (cpuFan.Fan != Fan.Cpu || gpuFan.Fan != Fan.Gpu)
+            throw new ArgumentException("the policies are for the wrong fans.");
+        _hardware = hardware;
+        _gpu = gpu;
+        _cpuFan = cpuFan;
+        _gpuFan = gpuFan;
+        _filters = Enum.GetValues<Sensor>().ToDictionary(s => s, _ => new TemperatureFilter(smoothing, medianWindow));
+        _log = log ?? (_ => { });
+    }
+
+    public TickResult Tick()
+    {
+        lock (_sync)
+        {
+            var now = DateTimeOffset.Now;
+            if (_released)
+                return new TickResult(now, null, NoTemperatures, null, null, null, null, "stopped");
+
+            int cpuRaw;
+            Dictionary<Sensor, double>? temperatures;
+            try
+            {
+                temperatures = ReadTemperatures(out cpuRaw);
+            }
+            catch (Exception ex)
+            {
+                string error = $"sensor read failed: {ex.Message}";
+                FailSafe(error);
+                return new TickResult(now, null, NoTemperatures, null, null, null, null, error);
+            }
+            if (temperatures is null)
+                return new TickResult(now, cpuRaw, NoTemperatures, null, null, null, null, null, WarmingUp: true);
+
+            int? cpuPercent = _cpuFan.Update(temperatures);
+            int? gpuPercent = _gpuFan.Update(temperatures);
+            try
+            {
+                Apply(cpuPercent, gpuPercent);
+                _inFailSafe = false;
+                return new TickResult(now, cpuRaw, temperatures, cpuPercent, gpuPercent,
+                    _hardware.ReadFanRpm(Fan.Cpu), _hardware.ReadFanRpm(Fan.Gpu), null);
+            }
+            catch (Exception ex)
+            {
+                string error = $"couldn't set the fans: {ex.Message}";
+                FailSafe(error);
+                return new TickResult(now, cpuRaw, temperatures, null, null, null, null, error);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hand both fans back to the firmware for good: later ticks do nothing. Call it on every
+    /// way out. It's safe to call from another thread, and more than once.
+    /// </summary>
+    public void Release()
+    {
+        lock (_sync)
+        {
+            if (_released)
+                return;
+            _released = true;
+            try
+            {
+                _hardware.SetModes(FanMode.Auto, FanMode.Auto);
+                _log("fans handed back to the firmware's auto");
+            }
+            catch (Exception ex)
+            {
+                _log($"couldn't hand the fans back to auto: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>Smoothed temperatures, or null while the CPU filter is still filling.</summary>
+    private Dictionary<Sensor, double>? ReadTemperatures(out int cpuRaw)
+    {
+        cpuRaw = _hardware.ReadCpuTemperature();
+        if (!Plausible(cpuRaw))
+            throw new FanHardwareException($"implausible CPU temperature, {cpuRaw} °C");
+        double? cpu = _filters[Sensor.Cpu].Update(cpuRaw);
+        // The other sensors are fed every tick too, so their windows fill alongside the CPU's.
+        var temperatures = new Dictionary<Sensor, double>();
+        AddOptional(temperatures, Sensor.System, _hardware.ReadSystemTemperature());
+        AddOptional(temperatures, Sensor.Gpu, _gpu?.Read());
+        if (cpu is not double cpuC)
+            return null;
+        temperatures[Sensor.Cpu] = cpuC;
+        return temperatures;
+    }
+
+    private void AddOptional(Dictionary<Sensor, double> temperatures, Sensor sensor, int? reading)
+    {
+        if (reading is int t && Plausible(t))
+        {
+            if (_filters[sensor].Update(t) is double value)
+                temperatures[sensor] = value;
+        }
+        else
+        {
+            _filters[sensor].Reset();
+        }
+    }
+
+    private static bool Plausible(int celsius) => celsius is >= MinPlausibleC and <= MaxPlausibleC;
+
+    private void Apply(int? cpuPercent, int? gpuPercent)
+    {
+        // Speeds before modes: the firmware keeps a fan's percent while it's on auto, so a fan
+        // switching to custom starts at our speed rather than whatever was stored before.
+        SetSpeedIfNeeded(Fan.Cpu, cpuPercent);
+        SetSpeedIfNeeded(Fan.Gpu, gpuPercent);
+
+        (FanMode Cpu, FanMode Gpu) wanted = (ModeFor(cpuPercent), ModeFor(gpuPercent));
+        (FanMode Cpu, FanMode Gpu) actual = _hardware.GetModes();
+        if (actual == wanted)
+            return;
+        if (_lastSetModes == wanted)
+            _log($"fan modes changed behind our back (CPU {actual.Cpu}, GPU {actual.Gpu}); setting them again");
+        _hardware.SetModes(wanted.Cpu, wanted.Gpu);
+        _lastSetModes = wanted;
+    }
+
+    private void SetSpeedIfNeeded(Fan fan, int? percent)
+    {
+        if (percent is not int wanted)
+            return;
+        int actual = _hardware.GetSpeedPercent(fan);
+        if (actual == wanted)
+            return;
+        if (_lastSetSpeed.TryGetValue(fan, out int last) && last == wanted)
+            _log($"{fan} fan speed changed behind our back ({actual}%); setting {wanted}% again");
+        _hardware.SetSpeedPercent(fan, wanted);
+        _lastSetSpeed[fan] = wanted;
+    }
+
+    private static FanMode ModeFor(int? percent) => percent is null ? FanMode.Auto : FanMode.Custom;
+
+    private void FailSafe(string reason)
+    {
+        _cpuFan.Reset();
+        _gpuFan.Reset();
+        foreach (TemperatureFilter filter in _filters.Values)
+            filter.Reset();
+        if (_inFailSafe)
+            return;
+        _log($"fail-safe: {reason}; handing both fans back to the firmware's auto");
+        try
+        {
+            _hardware.SetModes(FanMode.Auto, FanMode.Auto);
+            _lastSetModes = (FanMode.Auto, FanMode.Auto);
+            _inFailSafe = true;
+        }
+        catch (Exception ex)
+        {
+            // Not marked as done, so the next failing tick tries again.
+            _log($"fail-safe couldn't set auto: {ex.Message}");
+        }
+    }
+}

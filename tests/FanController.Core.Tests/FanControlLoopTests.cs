@@ -1,0 +1,220 @@
+using FanController.Control;
+using FanController.Hardware;
+
+namespace FanController.Tests;
+
+public class FanControlLoopTests
+{
+    private sealed class FakeHardware : IFanHardware
+    {
+        public int CpuTemperature { get; set; } = 60;
+        public int SystemTemperature { get; set; } = 70;
+        public Exception? ReadFailure { get; set; }
+        public Exception? WriteFailure { get; set; }
+        public (FanMode Cpu, FanMode Gpu) Modes { get; set; } = (FanMode.Auto, FanMode.Auto);
+        public Dictionary<Fan, int> Speeds { get; } = new() { [Fan.Cpu] = 50, [Fan.Gpu] = 40 };
+        public List<string> Writes { get; } = [];
+
+        public int ReadCpuTemperature() => ReadFailure is { } e ? throw e : CpuTemperature;
+        public int ReadSystemTemperature() => SystemTemperature;
+        public int ReadFanRpm(Fan fan) => 3448;
+        public (FanMode Cpu, FanMode Gpu) GetModes() => Modes;
+        public int GetSpeedPercent(Fan fan) => Speeds[fan];
+
+        public void SetModes(FanMode cpu, FanMode gpu)
+        {
+            if (WriteFailure is { } e && cpu != FanMode.Auto)
+                throw e;
+            Modes = (cpu, gpu);
+            Writes.Add($"modes {cpu}/{gpu}");
+        }
+
+        public void SetSpeedPercent(Fan fan, int percent)
+        {
+            if (WriteFailure is { } e)
+                throw e;
+            Speeds[fan] = percent;
+            Writes.Add($"speed {fan} {percent}");
+        }
+    }
+
+    private sealed class FakeGpu : IGpuTemperature
+    {
+        public int? Celsius { get; set; } = 55;
+        public int? Read() => Celsius;
+    }
+
+    private readonly FakeHardware _hardware = new();
+    private readonly FakeGpu _gpu = new();
+    private readonly List<string> _log = [];
+    private readonly FanControlLoop _loop;
+
+    public FanControlLoopTests() => _loop = Loop(medianWindow: 1);
+
+    // Smoothing 1 and a window of 1: no filtering, so each tick sees the reading as it is.
+    private FanControlLoop Loop(int medianWindow)
+    {
+        var cpuFan = new FanPolicy(Fan.Cpu, [new FanRule(Sensor.Cpu, new FanCurve([new(80, 40), new(90, 100)]))], 4);
+        var gpuFan = new FanPolicy(Fan.Gpu, [new FanRule(Sensor.Gpu, new FanCurve([new(70, 40), new(80, 100)]))], 4);
+        return new FanControlLoop(_hardware, _gpu, cpuFan, gpuFan, smoothing: 1, medianWindow: medianWindow, log: _log.Add);
+    }
+
+    [Fact]
+    public void Leaves_the_fans_alone_while_warming_up()
+    {
+        FanControlLoop loop = Loop(medianWindow: 3);
+        _hardware.CpuTemperature = 85; // fanctl's own startup spike
+        TickResult first = loop.Tick();
+        TickResult second = loop.Tick();
+        Assert.True(first.WarmingUp);
+        Assert.True(second.WarmingUp);
+        Assert.Equal(85, first.CpuTemperatureRaw);
+        Assert.Empty(_hardware.Writes);
+
+        _hardware.CpuTemperature = 70; // window 85, 85, 70: median 85, a real reading now
+        TickResult third = loop.Tick();
+        Assert.False(third.WarmingUp);
+        Assert.Equal(70, third.CpuPercent);
+    }
+
+    [Fact]
+    public void A_short_spike_never_reaches_the_fans()
+    {
+        FanControlLoop loop = Loop(medianWindow: 5);
+        foreach (int celsius in new[] { 70, 70, 70, 70, 70, 89, 89, 70, 70 })
+        {
+            _hardware.CpuTemperature = celsius;
+            loop.Tick();
+        }
+        Assert.Empty(_hardware.Writes);
+    }
+
+    [Fact]
+    public void Cool_and_already_on_auto_writes_nothing()
+    {
+        TickResult result = _loop.Tick();
+        Assert.Empty(_hardware.Writes);
+        Assert.Null(result.CpuPercent);
+        Assert.Null(result.Error);
+        Assert.Equal(60, result.Temperatures[Sensor.Cpu]);
+        Assert.Equal(55, result.Temperatures[Sensor.Gpu]);
+        Assert.Equal(70, result.Temperatures[Sensor.System]);
+    }
+
+    [Fact]
+    public void Hot_cpu_sets_the_speed_before_the_mode()
+    {
+        _hardware.CpuTemperature = 85;
+        TickResult result = _loop.Tick();
+        Assert.Equal(["speed Cpu 70", "modes Custom/Auto"], _hardware.Writes);
+        Assert.Equal(70, result.CpuPercent);
+        Assert.Null(result.GpuPercent);
+    }
+
+    [Fact]
+    public void A_steady_state_is_not_written_again()
+    {
+        _hardware.CpuTemperature = 85;
+        _loop.Tick();
+        _hardware.Writes.Clear();
+        _loop.Tick();
+        Assert.Empty(_hardware.Writes);
+    }
+
+    [Fact]
+    public void Notices_and_undoes_a_change_behind_its_back()
+    {
+        _hardware.CpuTemperature = 85;
+        _loop.Tick();
+        _hardware.Writes.Clear();
+
+        _hardware.Modes = (FanMode.Auto, FanMode.Auto); // NitroSense, say
+        _hardware.Speeds[Fan.Cpu] = 30;
+        _loop.Tick();
+
+        Assert.Equal(["speed Cpu 70", "modes Custom/Auto"], _hardware.Writes);
+        Assert.Contains(_log, line => line.Contains("speed changed behind our back"));
+        Assert.Contains(_log, line => line.Contains("modes changed behind our back"));
+    }
+
+    [Fact]
+    public void A_failed_sensor_hands_the_fans_back_to_auto_once()
+    {
+        _hardware.CpuTemperature = 85;
+        _loop.Tick();
+        _hardware.Writes.Clear();
+
+        _hardware.ReadFailure = new FanHardwareException("GetGamingSysInfo returned status 1.");
+        TickResult first = _loop.Tick();
+        TickResult second = _loop.Tick();
+
+        Assert.Contains("sensor read failed", first.Error);
+        Assert.NotNull(second.Error);
+        Assert.Equal(["modes Auto/Auto"], _hardware.Writes);
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(255)]
+    public void An_implausible_cpu_reading_counts_as_a_failure(int celsius)
+    {
+        _hardware.Modes = (FanMode.Custom, FanMode.Custom);
+        _hardware.CpuTemperature = celsius;
+        TickResult result = _loop.Tick();
+        Assert.Contains("implausible", result.Error);
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+    }
+
+    [Fact]
+    public void A_failed_write_hands_the_fans_back_to_auto()
+    {
+        _hardware.Modes = (FanMode.Custom, FanMode.Custom);
+        _hardware.CpuTemperature = 85;
+        _hardware.WriteFailure = new FanHardwareException("SetGamingFanSpeed returned status 1.");
+        TickResult result = _loop.Tick();
+        Assert.Contains("couldn't set the fans", result.Error);
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+    }
+
+    [Fact]
+    public void Recovers_after_a_failure()
+    {
+        _hardware.ReadFailure = new FanHardwareException("boom");
+        _loop.Tick();
+        _hardware.ReadFailure = null;
+        _hardware.CpuTemperature = 85;
+        TickResult result = _loop.Tick();
+        Assert.Null(result.Error);
+        Assert.Equal(70, result.CpuPercent);
+        Assert.Equal((FanMode.Custom, FanMode.Auto), _hardware.Modes);
+    }
+
+    [Fact]
+    public void Gpu_fan_follows_the_gpu_and_goes_to_auto_when_it_cannot_be_read()
+    {
+        _gpu.Celsius = 75;
+        Assert.Equal(70, _loop.Tick().GpuPercent);
+        _gpu.Celsius = null; // asleep, or NVML gone
+        TickResult result = _loop.Tick();
+        Assert.Null(result.GpuPercent);
+        Assert.False(result.Temperatures.ContainsKey(Sensor.Gpu));
+        Assert.Equal(FanMode.Auto, _hardware.Modes.Gpu);
+    }
+
+    [Fact]
+    public void Release_hands_back_to_auto_and_stops_the_loop()
+    {
+        _hardware.CpuTemperature = 85;
+        _loop.Tick();
+        _loop.Release();
+        _hardware.Writes.Clear();
+
+        TickResult after = _loop.Tick();
+        _loop.Release();
+
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+        Assert.Equal("stopped", after.Error);
+        Assert.Empty(_hardware.Writes);
+    }
+}
