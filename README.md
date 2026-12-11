@@ -36,6 +36,8 @@ The exe ends up in `src/FanController.Cli/bin/Debug/net10.0-windows/fanctl.exe`.
 - **Speeds.** Each fan runs at the highest percent its rules ask for. A rule is a sensor (`cpu`,
   `gpu`, `system`) and a curve of `[°C, %]` points. Below every rule's first point, the fan goes
   back to the firmware's own auto curve, so idle is left to Acer.
+- **What a percent means.** The firmware counts a custom percent from auto's current speed (0%)
+  up to the fan's maximum (100%). No setting can run a fan slower than Acer's own auto would.
 - **Slowing down.** A fan slows down only once the temperature is `hysteresisC` below the point
   that set its speed.
 - **Failures.** A failed or implausible reading, a failed write, Ctrl+C, closing the window,

@@ -299,3 +299,37 @@ Afterwards, Matthew's NitroSense setting went back on: `fanctl set cpu 50`, then
 gpu 40`. The first of these ran from auto/auto, so it wrote mixed modes (CPU custom, GPU
 auto, `0x430009`) for the first time through `set`. It succeeded, and both fans then read
 Custom 50% / 40%.
+
+## 2026-12-12 — Idle test: custom percent counts up from auto
+
+Matthew approved it in chat. At idle (CPU 49-54 °C, cooler than earlier in the day) the
+sequence was: auto until it settled, custom 0% / 10% / 20% on both fans, then auto again, and
+finally Custom 50 / 40 restored. The script and samples are in `data/idle-floor-2026-12-12/`.
+
+| step | CPU fan rpm | GPU fan rpm | the same % on the hot day (CPU / GPU, auto then 3448 / 4109) |
+|---|---|---|---|
+| auto | 2238-2255 | 2521-2542 | |
+| custom 0% | **2238-2255** | **2521-2542** | 3448 / 4109 |
+| custom 10% | 2702 | 3061 | 3703 / 4347 |
+| custom 20% | 3092-3125 | 3529 | 3947 / 4545 |
+| auto again | 2238-2255 | 2521-2542 | |
+
+- **Custom 0% equals auto's speed at that moment, on both days.** H3, a fixed mapping, is
+  out: 0% wasn't 3448 today. H2, a fixed mapping with auto as a floor, is out too: it can't
+  give 10% = 3703 on the hot day and 2702 today. **H1 fits: a custom percent counts from
+  auto's current speed (0%) up to the maximum (100%).** It's roughly linear. Hot day, CPU at
+  10%: 3448 + 10% of (5660 − 3448) = 3669 predicted, 3703 measured. Today the measured values
+  sit 100-170 RPM above the straight line, since RPM isn't linear in the fan's drive.
+- **So custom mode can never run a fan slower than Acer's auto.** A curve can't make the
+  laptop quieter than stock. It also means that **fanctl, even with a bug or a hang in
+  custom mode, can never cool less than stock**: a strong safety property, given Matthew's
+  "life before quiet" rule.
+- **Backing off at the bottom belongs to auto.** fanctl already drops its extra speed within
+  about 3 s of the load ending. What remains is auto's own level following the temperature
+  down. Auto can drop fast: from Custom 50 / 40 to its idle floor in about 1 s at 49 °C. In
+  the live run, though, it eased from ~3,060 to ~2,650 over ~30 s at 59-62 °C, which looks
+  like a step with hysteresis in its own curve. fanctl can't go below it.
+- The percent → RPM table from the sweep only holds for the auto speed at the time. A curve's
+  percent means "how far above Acer's auto, toward maximum".
+- Also: auto at idle sat at 2238-2255 / 2521-2542 RPM at 49-50 °C, 2631-2654 / 3157 at
+  59-60 °C, and 3448 / 4109 at about 70-77 °C.

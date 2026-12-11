@@ -6,9 +6,7 @@
 - [x] Exercise the GPU fan's speed setter (`SetGamingFanSpeed(4 | pct << 8)`): works.
 - [x] Map percent → RPM for both fans (sweep, 2026-12-12; table in the worklog, samples in
       `data/`). The bottom rows only hold for a hot day; see the correction.
-- [ ] Find how custom mode's bottom relates to auto (H1/H2/H3 in the worklog's correction):
-      repeat 0 / 10 / 20% under CPU load and from a cold start, comparing each against auto.
-      Matthew has heard it quieter than today's 10% on cooler days.
+- [x] How custom's bottom relates to auto: H1 (see the idle test, 2026-12-12).
 - [ ] Find out whether NitroSense / `PSSvc` overwrites settings written by another
       program (it didn't within 12 s), and on which events (a timer, resume, AC/battery switch, opening the app).
 - [ ] Check whether the EC overrides custom speeds when things get hot (a minimum speed
@@ -29,11 +27,34 @@
       ~3,450 RPM by +12 s and goes no higher. fanctl decides at about +4-5 s, its fans start rising
       at +7 s and reach ~5,260 by +10 s. When a load ends, fanctl hands back to auto within 3 s,
       but auto then creeps from ~3,450 down to idle (~2,650) over about 30 s.
-- [ ] Settle the custom floor at idle (H1/H2/H3): can custom 0% go as low as auto's idle,
-      ~2,650 RPM? If it can, fanctl can own the whole range and back off fast itself. If not, the
-      last part of the back-off is always Acer's.
+- **Design rule (Matthew, 2026-12-12): the hardware's life comes before quiet.** He dislikes the noise
+      but would rather have it than have the laptop die early. When in doubt, more fan, sooner.
+      Acer's auto revving is "pathetic, even with CoolBoost on": under full load it stopped at
+      ~3,450 RPM.
+- [ ] Find what CoolBoost changes at the firmware level. Toggle it in NitroSense and diff
+      `GetGamingMiscSetting` / `GetGamingProfileSetting` / `GetGamingFanBehavior` before and after.
+      fanctl could switch it on, or replace it.
+- [ ] **Thermal guard (Matthew, 2026-12-12): at 95 °C, cap turbo hard.** Trigger: smoothed CPU
+      temperature ≥ 95 °C for a few seconds. Then both fans go to max, and turbo goes off through
+      the power plan's processor performance boost mode (`powercfg /setacvalueindex
+      SCHEME_CURRENT SUB_PROCESSOR PERFBOOSTMODE 0`, and the DC value too, then `/setactive
+      SCHEME_CURRENT`), so the CPU runs at its 2.5 GHz base. Release below ~85 °C after 30 s by
+      restoring the saved values. Always restore on exit. At start, check for a cap left behind
+      by a crash and restore it. The CPU hasn't passed 92 °C in any test (it throttles itself
+      there), so this is a safety net; test it with the trigger set to 90 °C under load, which
+      needs Matthew's OK because it changes a Windows power setting. Check that NitroSense's
+      power plan modes don't fight it.
+- [ ] For longevity: under heavy load the CPU sits at 92 °C whatever the fans do, because it
+      turns cooling headroom into clock speed. More fan cools the board, the GPU and the battery,
+      but not the die. Lowering the die temperature means capping turbo or power (for example the
+      power plan's maximum processor state at 99%, or a lower PL1/PL2), which costs speed.
+      Measure that trade if Matthew wants it.
+- [x] Custom floor settled (2026-12-12): custom % counts from auto's current speed (0%) up to max
+      (100%). Custom can never be quieter than auto, or cool less than it. The bottom of the
+      back-off is auto's. See the worklog.
 - [ ] Quicker on the gas: poll every 500 ms, take the median of 3, use lighter smoothing (aim to
-      decide in ~1-1.5 s, not ~4-5 s). Then check at idle that the CPU's one-second spikes don't
+      decide in ~1-1.5 s, not ~4-5 s). Since custom 0% = auto, the curves can also start lower
+      (around 65-70 °C) without ever being quieter than stock. Then check at idle that the CPU's one-second spikes don't
       make the fans blip; if they do, consider CPU utilisation as a second signal.
 - [ ] Repeat the comparison with a GPU-heavy load (a game or a GPU benchmark). The GPU rules
       haven't been exercised under real GPU heat yet.

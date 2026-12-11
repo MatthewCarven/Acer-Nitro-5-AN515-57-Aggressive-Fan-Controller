@@ -32,8 +32,8 @@ public sealed class FanConfig
           // Each fan runs at the highest percent any of its rules asks for. A curve is a list
           // of [°C, %] points. Below a rule's first point, that rule asks for nothing, and a
           // fan with nothing asked of it goes back to the firmware's own auto curve.
-          // Custom 0% ran about as fast as auto did on a hot day (WORKLOG, 2026-12-12), so
-          // these curves start above idle temperatures and leave idle to auto.
+          // A custom percent counts from auto's current speed (0%) up to the fan's maximum
+          // (100%), so no curve can run a fan slower than Acer's auto (WORKLOG, 2026-12-12).
           "cpuFan": [
             { "sensor": "cpu", "curve": [[80, 40], [86, 70], [90, 100]] }
           ],
