@@ -333,3 +333,10 @@ finally Custom 50 / 40 restored. The script and samples are in `data/idle-floor-
   percent means "how far above Acer's auto, toward maximum".
 - Also: auto at idle sat at 2238-2255 / 2521-2542 RPM at 49-50 °C, 2631-2654 / 3157 at
   59-60 °C, and 3448 / 4109 at about 70-77 °C.
+
+Note: during the idle test Matthew had an external fan on (a "horizontal fan" in the room,
+blowing on the laptop). That's the likely reason for the 49 °C idle, against 59-77 °C earlier
+in the day. It doesn't affect the idle-test conclusion, since auto and custom were compared
+seconds apart under the same conditions. It does mean absolute temperatures and RPMs can't be
+compared across today's tests. Future auto-against-fanctl comparisons should keep the room fan
+the same for the whole run, and note whether it's on.
