@@ -1,0 +1,73 @@
+08:14:25  >> running; Ctrl+C to stop and hand the fans back to auto
+08:14:25  CPU raw  65 °C  (warming up: fans left as they are)
+08:14:26  CPU raw  67 °C  (warming up: fans left as they are)
+08:14:27  CPU raw  63 °C  (warming up: fans left as they are)
+08:14:28  CPU raw  63 °C  (warming up: fans left as they are)
+08:14:29  CPU  64.0 °C ( 64)  GPU  57.0 °C  system  79.0 °C | CPU fan auto  3448 rpm | GPU fan auto  4054 rpm
+08:14:30  CPU  64.0 °C ( 64)  GPU  56.7 °C  system  79.0 °C | CPU fan auto  3448 rpm | GPU fan auto  4054 rpm
+08:14:31  CPU  64.0 °C ( 64)  GPU  56.5 °C  system  79.0 °C | CPU fan auto  3448 rpm | GPU fan auto  4109 rpm
+08:14:32  CPU  64.0 °C ( 64)  GPU  56.3 °C  system  79.0 °C | CPU fan auto  3448 rpm | GPU fan auto  4054 rpm
+08:14:33  CPU  64.0 °C ( 63)  GPU  56.2 °C  system  79.0 °C | CPU fan auto  3448 rpm | GPU fan auto  4109 rpm
+08:14:34  CPU  64.0 °C ( 62)  GPU  56.2 °C  system  79.0 °C | CPU fan auto  3448 rpm | GPU fan auto  4054 rpm
+08:14:35  CPU  63.7 °C ( 62)  GPU  56.1 °C  system  79.0 °C | CPU fan auto  3448 rpm | GPU fan auto  4000 rpm
+08:14:36  CPU  63.5 °C ( 63)  GPU  56.1 °C  system  79.0 °C | CPU fan auto  3333 rpm | GPU fan auto  3750 rpm
+08:14:37  CPU  63.3 °C ( 81)  GPU  55.8 °C  system  79.0 °C | CPU fan auto  3225 rpm | GPU fan auto  3614 rpm
+08:14:38  CPU  63.2 °C ( 81)  GPU  55.5 °C  system  79.0 °C | CPU fan auto  3125 rpm | GPU fan auto  3614 rpm
+08:14:39  CPU  68.6 °C ( 92)  GPU  55.4 °C  system  79.0 °C | CPU fan auto  3061 rpm | GPU fan auto  3614 rpm
+08:14:41  CPU  72.3 °C ( 92)  GPU  55.3 °C  system  79.0 °C | CPU fan auto  3030 rpm | GPU fan auto  3614 rpm
+08:14:42  CPU  78.2 °C ( 92)  GPU  55.5 °C  system  79.0 °C | CPU fan auto  3061 rpm | GPU fan auto  3658 rpm
+08:14:43  CPU  82.3 °C ( 92)  GPU  55.6 °C  system  79.0 °C | CPU fan 52%   3092 rpm | GPU fan auto  3750 rpm
+08:14:44  CPU  85.2 °C ( 92)  GPU  55.7 °C  system  79.0 °C | CPU fan 66%   4347 rpm | GPU fan 42%   3797 rpm
+08:14:45  CPU  87.3 °C ( 92)  GPU  55.8 °C  system  79.0 °C | CPU fan 80%   4615 rpm | GPU fan 58%   4918 rpm
+08:14:46  CPU  88.7 °C ( 92)  GPU  55.9 °C  system  79.0 °C | CPU fan 90%   4615 rpm | GPU fan 70%   5263 rpm
+08:14:48  CPU  89.7 °C ( 92)  GPU  55.9 °C  system  79.0 °C | CPU fan 98%   5263 rpm | GPU fan 77%   5769 rpm
+08:14:49  CPU  90.4 °C ( 92)  GPU  55.9 °C  system  79.0 °C | CPU fan 100%  5263 rpm | GPU fan 80%   5769 rpm
+08:14:50  CPU  90.9 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5263 rpm | GPU fan 80%   6000 rpm
+08:14:51  CPU  91.2 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:14:53  CPU  91.4 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:14:54  CPU  91.6 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:14:55  CPU  91.7 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:14:56  CPU  91.8 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6000 rpm
+08:14:57  CPU  91.9 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:14:58  CPU  91.9 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:00  CPU  91.9 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:01  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:02  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:03  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:04  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:06  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:07  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:08  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:09  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:10  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:11  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:13  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:14  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:15  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:16  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:17  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:18  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:20  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:21  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:22  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6000 rpm
+08:15:23  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:24  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:26  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:27  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:28  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:29  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:30  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:32  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:33  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:34  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:35  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:36  CPU  92.0 °C ( 92)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:37  CPU  92.0 °C ( 77)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:38  CPU  92.0 °C ( 77)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5769 rpm | GPU fan 80%   6122 rpm
+08:15:39  CPU  87.5 °C ( 66)  GPU  56.0 °C  system  79.0 °C | CPU fan 100%  5660 rpm | GPU fan 80%   6122 rpm
+08:15:40  CPU  84.3 °C ( 65)  GPU  56.0 °C  system  79.0 °C | CPU fan 88%   5660 rpm | GPU fan 67%   6122 rpm
+08:15:42  CPU  78.8 °C ( 65)  GPU  56.0 °C  system  79.0 °C | CPU fan 54%   5357 rpm | GPU fan auto  5769 rpm
+08:15:43  CPU  74.7 °C ( 63)  GPU  56.0 °C  system  79.0 °C | CPU fan auto  4545 rpm | GPU fan auto  3947 rpm
+08:15:44  CPU  71.8 °C ( 63)  GPU  55.7 °C  system  79.0 °C | CPU fan auto  3260 rpm | GPU fan auto  4000 rpm
+08:15:45  CPU  69.1 °C ( 63)  GPU  55.5 °C  system  79.0 °C | CPU fan auto  3191 rpm | GPU fan auto  4109 rpm
+08:15:45  >> fans handed back to the firmware's auto

@@ -256,3 +256,46 @@ What it showed:
   window was in the foreground at 08:09:51. **Matthew had switched NitroSense back to Custom
   himself** once the run was over. So this says nothing about NitroSense acting on its own,
   and the interference question is still open.
+
+## 2026-12-12 — Does more fan help? Auto against fanctl, same load
+
+Matthew approved it in chat. There were three runs: auto, then fanctl with the default
+config, then auto again. Each gave 60 s of load from a cool start (the CPU at or below 66 °C
+for 5 s). The load (`cpu_bench.py`) busies all 16 threads with an empty Python loop and
+counts its own work each second, which measures performance directly. `% Processor
+Performance`, CPU temperature and fan RPM were sampled about once a second. Everything is in
+`data/clock-compare-2026-12-12/`, with the scripts. To rerun it, use
+`clock-compare.ps1 -OutDir <dir>`, then `analyse_compare.py <dir>`.
+
+Sustained window (seconds 20-60):
+
+| run | work (M/s) | clock from `% Processor Performance` | CPU °C | CPU fan | GPU fan |
+|---|---|---|---|---|---|
+| auto 1 | 549.4 (sd 13.3) | 3528 MHz | 92.0 | 3449 rpm | 4074 rpm |
+| **fanctl** | **564.6** (sd 14.7) | 3542 MHz | 92.0 | **5682 rpm** | **6118 rpm** |
+| auto 2 | 548.4 (sd 11.3) | 3466 MHz | 92.0 | 3468 rpm | 4094 rpm |
+
+- **Acer's auto keeps the fans low even under full load:** about 3,450 / 4,080 RPM, roughly
+  what custom 0% gives, with the CPU left at 92 °C. Its curve favours quiet.
+- **fanctl ran the fans at 100% / 80% and did 2.9% more work** than the average of the two auto
+  runs. The auto runs agree with each other to within 0.2%, and the difference is about 5
+  standard errors of the per-second rates, so it's real, but small. In the first 20 s there
+  was no difference (+0.3%): there the CPU is power-limited rather than heat-limited, and the
+  fans were still spinning up.
+- **The CPU sits at 92 °C either way.** About 65% more airflow bought about 3% of performance,
+  so the bottleneck is mostly heat getting from the die into the heatsink, not the heatsink
+  shedding it to the air.
+- **`% Processor Performance` couldn't resolve this.** It showed +1.3% for the sustained window,
+  and was *lower* under fanctl in the first 20 s (133 against 146 / 143) while the work done
+  was identical. Sampled about every 1.3 s, it's too noisy for a difference of a few percent;
+  the work count is what to trust.
+- fanctl's own CPU use (WMI and NVML once a second) is counted inside its run, so the gain is,
+  if anything, slightly understated.
+- **What it means:** for long all-core jobs, such as the chess engine, the default curves trade
+  a lot more fan noise for about 3% more throughput. Whether that's worth it is Matthew's
+  call. GPU-heavy loads (games) are untested: the GPU stayed far below its limit here.
+
+Afterwards, Matthew's NitroSense setting went back on: `fanctl set cpu 50`, then `fanctl set
+gpu 40`. The first of these ran from auto/auto, so it wrote mixed modes (CPU custom, GPU
+auto, `0x430009`) for the first time through `set`. It succeeded, and both fans then read
+Custom 50% / 40%.

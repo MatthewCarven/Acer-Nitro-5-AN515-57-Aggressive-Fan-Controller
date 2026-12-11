@@ -17,12 +17,16 @@
 - [x] Stack: C# / net10.0-windows (Matthew, 2026-12-12).
 - [x] Step 1: engine + `fanctl` (status / set / auto / max / run / config) + 76 tests.
 - [x] First live `fanctl run` under CPU load (2026-12-12): it works end to end; see the worklog.
-- [ ] Try `fanctl set cpu 60` once: the first use of mixed modes (CPU custom, GPU auto,
-      `0x430009`). The live run did drive mixed modes (`CPU Custom, GPU Auto`) through the
-      loop, which worked, but `set` hasn't been run.
-- [ ] Does more fan help? Run the same load on auto and then under fanctl, and compare
-      `% Processor Performance` / clock. Temperature can't tell, because it sits at 92 °C
-      either way.
+- [x] Mixed modes through `set`: `fanctl set cpu 50` from auto/auto wrote `0x430009` and worked
+      (2026-12-12).
+- [x] Does more fan help? Yes, a little: +2.9% sustained all-core throughput with the fans
+      at 100% / 80% against auto's ~3,450 / 4,080 RPM (2026-12-12; worklog). The CPU still sits
+      at 92 °C.
+- [ ] Matthew: decide what fanctl is for. Roughly 3% more throughput for a lot more noise on
+      long all-core jobs, or something else (gaming, keeping the GPU cooler)? This decides the
+      default curves.
+- [ ] Repeat the comparison with a GPU-heavy load (a game or a GPU benchmark). The GPU rules
+      haven't been exercised under real GPU heat yet.
 - [ ] Hold time: keep a fan's speed for N seconds after the curve asks for less. The live run
       went 100% → auto in 3 s after the load stopped, so bursty loads would make the fans swing.
 - [ ] NitroSense: does it ever re-apply its profile by itself (on resume, AC/battery, opening
