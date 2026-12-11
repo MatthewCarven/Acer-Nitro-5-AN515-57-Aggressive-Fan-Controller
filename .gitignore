@@ -11,3 +11,6 @@ obj/
 # Test results
 TestResults/
 *.trx
+
+# Copy Matthew runs day to day (dotnet publish -c Release -o publish)
+publish/
