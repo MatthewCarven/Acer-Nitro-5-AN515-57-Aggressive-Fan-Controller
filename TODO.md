@@ -35,16 +35,16 @@
 - [ ] Find what CoolBoost changes at the firmware level. Toggle it in NitroSense and diff
       `GetGamingMiscSetting` / `GetGamingProfileSetting` / `GetGamingFanBehavior` before and after.
       fanctl could switch it on, or replace it.
-- [ ] **Thermal guard (Matthew, 2026-12-12): at 95 °C, cap turbo hard.** Trigger: smoothed CPU
-      temperature ≥ 95 °C for a few seconds. Then both fans go to max, and turbo goes off through
-      the power plan's processor performance boost mode (`powercfg /setacvalueindex
-      SCHEME_CURRENT SUB_PROCESSOR PERFBOOSTMODE 0`, and the DC value too, then `/setactive
-      SCHEME_CURRENT`), so the CPU runs at its 2.5 GHz base. Release below ~85 °C after 30 s by
-      restoring the saved values. Always restore on exit. At start, check for a cap left behind
-      by a crash and restore it. The CPU hasn't passed 92 °C in any test (it throttles itself
-      there), so this is a safety net; test it with the trigger set to 90 °C under load, which
-      needs Matthew's OK because it changes a Windows power setting. Check that NitroSense's
-      power plan modes don't fight it.
+- [x] **Thermal guard (Matthew, 2026-12-12): at 95 °C, cap turbo hard.** Built: `TurboGuard`
+      (95 °C smoothed for 3 s; release below 85 °C for 30 s), `TurboCap` (the power plan's boost
+      mode set to 0 through powrprof, originals saved to a state file first, leftovers restored
+      at the next start, NitroSense switching the plan caught), both fans at 100% while capped,
+      `fanctl turbo [off|restore]`. Checked: 109 tests, five planted bugs, a dry run at a
+      60 °C test trigger, and a read of the real setting (Balanced, boost 2/2).
+- [ ] Live test of the turbo cap's real write (needs Matthew's OK; it changes a Windows power
+      setting): `fanctl turbo off` → `powercfg /qh` shows 0/0 → a short all-core load stays at
+      or below ~100% `% Processor Performance` (base clock) → `fanctl turbo restore` → 2/2.
+      This can run alongside his fanctl, since it doesn't touch the fans.
 - [ ] For longevity: under heavy load the CPU sits at 92 °C whatever the fans do, because it
       turns cooling headroom into clock speed. More fan cools the board, the GPU and the battery,
       but not the die. Lowering the die temperature means capping turbo or power (for example the

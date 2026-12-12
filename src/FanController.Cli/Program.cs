@@ -5,6 +5,7 @@ using FanController;
 using FanController.Config;
 using FanController.Control;
 using FanController.Hardware;
+using FanController.Power;
 
 namespace FanController.Cli;
 
@@ -22,6 +23,10 @@ internal static class Program
                                               follow the fan curves until Ctrl+C, then auto.
                                               --dry-run reads the sensors but writes nothing;
                                               --seconds stops by itself after n seconds.
+                                              At 95 °C it also switches turbo off (see config).
+          fanctl turbo [off|restore]          show whether turbo is on; off switches it off by
+                                              hand; restore puts it back (after 'off', or after
+                                              a run that died while capping it)
           fanctl config                       print the default config, with comments
         """;
 
@@ -52,10 +57,11 @@ internal static class Program
                 "auto" => SetBoth(FanMode.Auto),
                 "max" => SetBoth(FanMode.Max),
                 "run" => Run(args),
+                "turbo" => Turbo(args),
                 _ => BadUsage($"unknown command '{args[0]}'."),
             };
         }
-        catch (Exception ex) when (ex is FanHardwareException or FormatException or IOException)
+        catch (Exception ex) when (ex is FanHardwareException or FormatException or IOException or InvalidOperationException)
         {
             Console.Error.WriteLine($"error: {ex.Message}");
             return 1;
@@ -66,6 +72,7 @@ internal static class Program
     {
         using AcerGamingWmi hardware = AcerGamingWmi.Open();
         using NvmlGpuTemperature? gpu = NvmlGpuTemperature.TryOpen(out _);
+        WarnAboutLeftovers();
         while (true)
         {
             (FanMode cpuMode, FanMode gpuMode) = hardware.GetModes();
@@ -74,11 +81,59 @@ internal static class Program
                 $"{DateTime.Now:HH:mm:ss}  CPU {hardware.ReadCpuTemperature(),3} °C  GPU {(gpuC is int g ? g.ToString() : "--"),3} °C" +
                 $"  system {hardware.ReadSystemTemperature(),3} °C" +
                 $" | CPU fan {Describe(cpuMode, hardware.GetSpeedPercent(Fan.Cpu)),-6} {hardware.ReadFanRpm(Fan.Cpu),5} rpm" +
-                $" | GPU fan {Describe(gpuMode, hardware.GetSpeedPercent(Fan.Gpu)),-6} {hardware.ReadFanRpm(Fan.Gpu),5} rpm");
+                $" | GPU fan {Describe(gpuMode, hardware.GetSpeedPercent(Fan.Gpu)),-6} {hardware.ReadFanRpm(Fan.Gpu),5} rpm" +
+                $" | {TurboText()}");
             if (!watch)
                 return 0;
             Thread.Sleep(1000);
         }
+    }
+
+    private static int Turbo(string[] args)
+    {
+        if (args.Length == 1)
+        {
+            Console.WriteLine(TurboText());
+            WarnAboutLeftovers();
+            return 0;
+        }
+        if (args.Length == 2 && args[1] == "off")
+        {
+            // The same crash-safe cap the guard uses: the originals go to the state file first.
+            // A new TurboCap puts back any leftovers first, so this saves the true originals.
+            var cap = new TurboCap(new WindowsPowerSettings(), TurboCap.DefaultStatePath, Console.WriteLine);
+            cap.Cap();
+            Console.WriteLine(TurboText());
+            Console.WriteLine("turbo stays off until 'fanctl turbo restore', or until 'fanctl run' starts.");
+            return 0;
+        }
+        if (args.Length != 2 || args[1] != "restore")
+            return BadUsage("usage: fanctl turbo [off|restore]");
+        if (!TurboCap.RestoreLeftovers(new WindowsPowerSettings(), TurboCap.DefaultStatePath, Console.WriteLine))
+            Console.WriteLine("nothing to restore: no run left turbo capped.");
+        Console.WriteLine(TurboText());
+        return 0;
+    }
+
+    private static string TurboText()
+    {
+        try
+        {
+            var power = new WindowsPowerSettings();
+            (uint ac, uint dc) = power.ReadBoostMode(power.GetActiveScheme());
+            bool off = ac == TurboCap.BoostDisabled && dc == TurboCap.BoostDisabled;
+            return $"turbo {(off ? "OFF" : "on")} (boost mode {ac} on AC, {dc} on battery)";
+        }
+        catch (InvalidOperationException ex)
+        {
+            return $"turbo unknown ({ex.Message})";
+        }
+    }
+
+    private static void WarnAboutLeftovers()
+    {
+        if (TurboCap.ReadLeftovers(TurboCap.DefaultStatePath).Count > 0)
+            Console.WriteLine("!! an earlier run left turbo capped: 'fanctl turbo restore' (or starting 'fanctl run') puts it back.");
     }
 
     private static int Set(string[] args)
@@ -146,8 +201,28 @@ internal static class Program
         }
         using NvmlGpuTemperature? gpuScope = gpu;
 
+        // The 95 °C guard. A real run first puts back anything an earlier run left capped (the
+        // TurboCap constructor does that); a dry run only says so, since it writes nothing.
+        TurboGuard? turboGuard = config.BuildTurboGuard();
+        ITurboControl? turbo = null;
+        if (turboGuard is not null)
+        {
+            if (dryRun)
+            {
+                turbo = new DryRunTurboControl(Log);
+                if (TurboCap.ReadLeftovers(TurboCap.DefaultStatePath).Count > 0)
+                    Log("an earlier run left turbo capped; a real run (or 'fanctl turbo restore') puts it back");
+            }
+            else
+            {
+                turbo = new TurboCap(new WindowsPowerSettings(), TurboCap.DefaultStatePath, Log);
+            }
+            Log($"turbo guard on: off at {config.TurboCap.TriggerC} °C for {config.TurboCap.TriggerSeconds} s, " +
+                $"back on below {config.TurboCap.ReleaseC} °C for {config.TurboCap.ReleaseSeconds} s");
+        }
+
         var loop = new FanControlLoop(hardware, gpu, config.BuildPolicy(Fan.Cpu), config.BuildPolicy(Fan.Gpu),
-            config.Smoothing, config.MedianWindow, config.StartupIgnoreTicks, Log);
+            config.Smoothing, config.MedianWindow, config.StartupIgnoreTicks, Log, turboGuard, turbo);
 
         // Every way out hands the fans back to the firmware: Ctrl+C ends the loop and the
         // finally block runs; closing the window, logoff and shutdown arrive as signals.
@@ -188,6 +263,8 @@ internal static class Program
         line.Append(r.Temperatures.TryGetValue(Sensor.Gpu, out double gpu) ? $"  GPU {gpu,5:F1} °C" : "  GPU    --   ");
         line.Append(r.Temperatures.TryGetValue(Sensor.System, out double sys) ? $"  system {sys,5:F1} °C" : "  system    --   ");
         line.Append($" | CPU fan {Percent(r.CpuPercent),-4} {Rpm(r.CpuFanRpm)} | GPU fan {Percent(r.GpuPercent),-4} {Rpm(r.GpuFanRpm)}");
+        if (r.TurboCapped)
+            line.Append("  TURBO OFF (heat guard)");
         if (r.Error is not null)
             line.Append($"  !! {r.Error}");
         return line.ToString();

@@ -1,4 +1,5 @@
 using FanController.Hardware;
+using FanController.Power;
 
 namespace FanController.Control;
 
@@ -8,6 +9,7 @@ namespace FanController.Control;
 /// <param name="GpuPercent">The GPU fan's commanded percent, or null for auto.</param>
 /// <param name="Error">Why this tick fell back to auto, if it did.</param>
 /// <param name="WarmingUp">The CPU filter is still filling, so the fans were left as they are.</param>
+/// <param name="TurboCapped">The 95 °C guard has turbo off, and both fans at 100%.</param>
 public sealed record TickResult(
     DateTimeOffset Time,
     int? CpuTemperatureRaw,
@@ -17,7 +19,8 @@ public sealed record TickResult(
     int? CpuFanRpm,
     int? GpuFanRpm,
     string? Error,
-    bool WarmingUp = false);
+    bool WarmingUp = false,
+    bool TurboCapped = false);
 
 /// <summary>
 /// One tick: read the sensors, smooth them, decide each fan, and make the firmware match.
@@ -43,6 +46,8 @@ public sealed class FanControlLoop
     private readonly Lock _sync = new();
     private (FanMode Cpu, FanMode Gpu)? _lastSetModes;
     private readonly int _startupIgnoreTicks;
+    private readonly TurboGuard? _turboGuard;
+    private readonly ITurboControl? _turbo;
     private int _ignoredTicks;
     private bool _inFailSafe;
     private bool _released;
@@ -51,6 +56,7 @@ public sealed class FanControlLoop
     /// Ticks at the start whose readings are checked but not used: fanctl's own start heats the
     /// CPU sensor (85 °C raw for about 2 s, against 69 just before).
     /// </param>
+    /// <param name="turboGuard">With <paramref name="turbo"/>: the 95 °C safety net. Both, or neither.</param>
     public FanControlLoop(
         IFanHardware hardware,
         IGpuTemperature? gpu,
@@ -59,11 +65,17 @@ public sealed class FanControlLoop
         double smoothing,
         int medianWindow = 1,
         int startupIgnoreTicks = 0,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        TurboGuard? turboGuard = null,
+        ITurboControl? turbo = null)
     {
         if (cpuFan.Fan != Fan.Cpu || gpuFan.Fan != Fan.Gpu)
             throw new ArgumentException("the policies are for the wrong fans.");
+        if ((turboGuard is null) != (turbo is null))
+            throw new ArgumentException("the turbo guard needs both a guard and a turbo control, or neither.");
         ArgumentOutOfRangeException.ThrowIfNegative(startupIgnoreTicks);
+        _turboGuard = turboGuard;
+        _turbo = turbo;
         _hardware = hardware;
         _gpu = gpu;
         _cpuFan = cpuFan;
@@ -107,12 +119,19 @@ public sealed class FanControlLoop
 
             int? cpuPercent = _cpuFan.Update(temperatures);
             int? gpuPercent = _gpuFan.Update(temperatures);
+            bool capped = UpdateTurbo(temperatures[Sensor.Cpu]);
+            if (capped)
+            {
+                // Everything the fans have, for as long as the cap is on.
+                cpuPercent = 100;
+                gpuPercent = 100;
+            }
             try
             {
                 Apply(cpuPercent, gpuPercent);
                 _inFailSafe = false;
                 return new TickResult(now, cpuRaw, temperatures, cpuPercent, gpuPercent,
-                    _hardware.ReadFanRpm(Fan.Cpu), _hardware.ReadFanRpm(Fan.Gpu), null);
+                    _hardware.ReadFanRpm(Fan.Cpu), _hardware.ReadFanRpm(Fan.Gpu), null, TurboCapped: capped);
             }
             catch (Exception ex)
             {
@@ -143,7 +162,46 @@ public sealed class FanControlLoop
             {
                 _log($"couldn't hand the fans back to auto: {ex.Message}");
             }
+            // Turbo comes back on every way out; leaving it off would be a silent loss of speed.
+            // (If even this fails, the state file lets the next start put it back.)
+            try
+            {
+                _turbo?.Restore();
+            }
+            catch (Exception ex)
+            {
+                _log($"couldn't switch turbo back on: {ex.Message}");
+            }
         }
+    }
+
+    /// <summary>Runs the 95 °C guard on the smoothed CPU temperature. True while turbo is capped.</summary>
+    private bool UpdateTurbo(double cpuC)
+    {
+        if (_turboGuard is null || _turbo is null)
+            return false;
+        bool changed = _turboGuard.Update(cpuC);
+        try
+        {
+            if (_turboGuard.Capped)
+            {
+                if (changed)
+                    _log($"CPU at {cpuC:F1} °C: switching turbo off and running both fans flat out");
+                // Every tick, not only on the change: it also catches a power plan switched since.
+                _turbo.Cap();
+            }
+            else if (changed)
+            {
+                _log($"CPU down to {cpuC:F1} °C: turbo back on");
+                _turbo.Restore();
+            }
+        }
+        catch (Exception ex)
+        {
+            // The fans still go to 100% while the guard says so, even if the power plan refused.
+            _log($"turbo cap: {ex.Message}");
+        }
+        return _turboGuard.Capped;
     }
 
     /// <summary>Smoothed temperatures, or null while the CPU filter is still filling.</summary>

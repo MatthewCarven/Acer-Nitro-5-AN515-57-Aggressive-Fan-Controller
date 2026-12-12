@@ -382,3 +382,37 @@ Remote: https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Co
 (public). The local `master` was renamed to `main` before the first push, to match Matthew's
 other repos. Before pushing, I scanned the tracked files for local paths, the machine name and
 personal details; there were none, beyond three path-free mentions of a "session scratchpad".
+
+## 2026-12-12 (night) — The 95 °C turbo cap
+
+Matthew asked for it: "should the CPU reach 95 degrees I'd want to heavily cap the turbo boost".
+
+- **Trigger:** `TurboGuard` caps once the *smoothed* CPU temperature has been at or above 95 °C for
+  3 s (6 ticks at 500 ms), and lifts the cap after 30 s below 85 °C. In between, the state holds.
+- **While capped:** both fans run at 100%, whatever the curves say. The loop asks
+  `ITurboControl.Cap()` every tick, so a power plan switched since (NitroSense's power modes)
+  gets capped too, and so does turbo switched back on by something else.
+- **The switch:** `TurboCap` sets the power plan's hidden "processor performance boost mode"
+  (`SUB_PROCESSOR`/`PERFBOOSTMODE`) to 0 = Disabled on AC and DC, through powrprof
+  (`PowerWriteACValueIndex`/`PowerWriteDCValueIndex`, then `PowerSetActiveScheme`), so the CPU
+  runs at its 2.5 GHz base. This laptop has a single plan, Balanced
+  (`381b4222-…`), with boost mode 2 = Aggressive on both AC and battery.
+- **Crash safety:** the original values are written to
+  `%ProgramData%\FanController\turbo-cap.json` *before* anything changes. A run that dies while
+  capped leaves the file behind, and the next `fanctl run` (or `fanctl turbo restore`) puts
+  the originals back. A restore that fails keeps the file for another try. Every way out of
+  `run` restores turbo. A sensor failure doesn't: no reading is no reason to switch turbo
+  back on.
+- **Config:** `turboCap: { enabled, triggerC, triggerSeconds, releaseC, releaseSeconds }`, on by
+  default. A config without it, like Matthew's `fan.config`, gets the default, so he's
+  covered without editing anything.
+- **fanctl:** `status` shows turbo on or OFF with the boost values. `turbo off` switches it off by
+  hand (crash-safe the same way); `turbo restore` puts it back.
+
+Checks: 109 tests. Five planted bugs were caught: the trigger made exclusive, originals never
+saved, exit leaving turbo off, the cap asked for only on change, and the re-cap check skipped.
+On the real laptop, `fanctl turbo` and `status` read boost 2/2, matching `powercfg /qh`. A dry
+run with the trigger lowered to 60 °C fired after 1 s: it "would" switch turbo off and set
+both fans to 100%, then "would" switch turbo back on at exit. The power plan stayed at 2/2.
+**Not yet done: the real write**, which changes a Windows setting and waits for Matthew's OK
+(TODO).

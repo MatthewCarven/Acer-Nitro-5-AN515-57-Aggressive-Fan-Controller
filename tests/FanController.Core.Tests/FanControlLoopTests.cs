@@ -1,5 +1,6 @@
 using FanController.Control;
 using FanController.Hardware;
+using FanController.Power;
 
 namespace FanController.Tests;
 
@@ -58,6 +59,95 @@ public class FanControlLoopTests
         var gpuFan = new FanPolicy(Fan.Gpu, [new FanRule(Sensor.Gpu, new FanCurve([new(70, 40), new(80, 100)]))], 4);
         return new FanControlLoop(_hardware, _gpu, cpuFan, gpuFan, smoothing: 1, medianWindow: medianWindow,
             startupIgnoreTicks: startupIgnoreTicks, log: _log.Add);
+    }
+
+    private sealed class FakeTurbo : ITurboControl
+    {
+        public int Caps { get; private set; }
+        public int Restores { get; private set; }
+        public bool IsCapped { get; private set; }
+        public void Cap() { Caps++; IsCapped = true; }
+        public void Restore() { Restores++; IsCapped = false; }
+    }
+
+    private FanControlLoop LoopWithTurbo(FakeTurbo turbo)
+    {
+        var cpuFan = new FanPolicy(Fan.Cpu, [new FanRule(Sensor.Cpu, new FanCurve([new(80, 40), new(90, 100)]))], 4);
+        var gpuFan = new FanPolicy(Fan.Gpu, [new FanRule(Sensor.Gpu, new FanCurve([new(70, 40), new(80, 100)]))], 4);
+        var guard = new TurboGuard(triggerC: 95, triggerTicks: 2, releaseC: 85, releaseTicks: 2);
+        return new FanControlLoop(_hardware, _gpu, cpuFan, gpuFan, smoothing: 1, log: _log.Add, turboGuard: guard, turbo: turbo);
+    }
+
+    [Fact]
+    public void At_95_degrees_turbo_goes_off_and_both_fans_go_to_100()
+    {
+        var turbo = new FakeTurbo();
+        FanControlLoop loop = LoopWithTurbo(turbo);
+        _hardware.CpuTemperature = 96;
+        Assert.False(loop.Tick().TurboCapped); // one tick isn't enough
+        TickResult capped = loop.Tick();
+        Assert.True(capped.TurboCapped);
+        Assert.Equal(100, capped.CpuPercent);
+        Assert.Equal(100, capped.GpuPercent); // the GPU itself is cool (55 °C)
+        Assert.Equal((FanMode.Custom, FanMode.Custom), _hardware.Modes);
+        Assert.Equal(100, _hardware.Speeds[Fan.Gpu]);
+        Assert.True(turbo.IsCapped);
+
+        loop.Tick();
+        Assert.Equal(2, turbo.Caps); // asked every tick, to catch a power plan switched since
+    }
+
+    [Fact]
+    public void Turbo_comes_back_once_cool_and_the_fans_follow_their_curves_again()
+    {
+        var turbo = new FakeTurbo();
+        FanControlLoop loop = LoopWithTurbo(turbo);
+        _hardware.CpuTemperature = 96;
+        loop.Tick();
+        loop.Tick();
+        _hardware.CpuTemperature = 70;
+        Assert.True(loop.Tick().TurboCapped);
+        TickResult released = loop.Tick();
+        Assert.False(released.TurboCapped);
+        Assert.Equal(1, turbo.Restores);
+        Assert.NotEqual(100, released.GpuPercent);
+        Assert.Contains(_log, l => l.Contains("turbo back on"));
+    }
+
+    [Fact]
+    public void Stopping_fanctl_while_capped_puts_turbo_back()
+    {
+        var turbo = new FakeTurbo();
+        FanControlLoop loop = LoopWithTurbo(turbo);
+        _hardware.CpuTemperature = 96;
+        loop.Tick();
+        loop.Tick();
+        loop.Release();
+        Assert.False(turbo.IsCapped);
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+    }
+
+    [Fact]
+    public void A_sensor_failure_while_capped_leaves_turbo_off()
+    {
+        var turbo = new FakeTurbo();
+        FanControlLoop loop = LoopWithTurbo(turbo);
+        _hardware.CpuTemperature = 96;
+        loop.Tick();
+        loop.Tick();
+        _hardware.ReadFailure = new FanHardwareException("GetGamingSysInfo returned status 1.");
+        loop.Tick();
+        Assert.True(turbo.IsCapped); // no reading is no reason to switch turbo back on
+        Assert.Equal(0, turbo.Restores);
+    }
+
+    [Fact]
+    public void A_guard_needs_a_turbo_control_and_the_other_way_round()
+    {
+        var cpuFan = new FanPolicy(Fan.Cpu, [new FanRule(Sensor.Cpu, new FanCurve([new(80, 40)]))], 4);
+        var gpuFan = new FanPolicy(Fan.Gpu, [new FanRule(Sensor.Gpu, new FanCurve([new(70, 40)]))], 4);
+        Assert.Throws<ArgumentException>(() => new FanControlLoop(_hardware, _gpu, cpuFan, gpuFan, 1, turbo: new FakeTurbo()));
+        Assert.Throws<ArgumentException>(() => new FanControlLoop(_hardware, _gpu, cpuFan, gpuFan, 1, turboGuard: new TurboGuard(95, 1, 85, 1)));
     }
 
     [Fact]

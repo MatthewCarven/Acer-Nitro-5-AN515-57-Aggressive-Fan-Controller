@@ -24,6 +24,34 @@ public class FanConfigTests
         Assert.Equal(100, curve.Evaluate(90));
     }
 
+    [Fact]
+    public void The_turbo_guard_is_on_by_default_at_95()
+    {
+        FanConfig config = FanConfig.Default;
+        Assert.True(config.TurboCap.Enabled);
+        Assert.Equal(95, config.TurboCap.TriggerC);
+        TurboGuard guard = config.BuildTurboGuard()!;
+        // 3 s at 500 ms = 6 ticks.
+        for (int i = 0; i < 5; i++)
+            Assert.False(guard.Update(95));
+        Assert.True(guard.Update(95));
+    }
+
+    [Fact]
+    public void A_config_without_turboCap_gets_it_on_by_default()
+    {
+        // Matthew's own fan.config predates the guard.
+        const string json = """{ "cpuFan": [{ "sensor": "cpu", "curve": [[40, 0], [90, 100]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""";
+        Assert.NotNull(FanConfig.Parse(json).BuildTurboGuard());
+    }
+
+    [Fact]
+    public void The_turbo_guard_can_be_switched_off()
+    {
+        const string json = """{ "turboCap": { "enabled": false }, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""";
+        Assert.Null(FanConfig.Parse(json).BuildTurboGuard());
+    }
+
     [Theory]
     [InlineData(500, 3000, 6)]
     [InlineData(1000, 3000, 3)]
@@ -50,7 +78,10 @@ public class FanConfigTests
     [InlineData("""{ "cpuFan": [{ "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40, 3]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "cpuFan": [], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
-    [InlineData("""{ "startupIgnoreMs": -1, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
+    [InlineData("""{ "turboCap": { "triggerC": 95, "releaseC": 95 }, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
+    [InlineData("""{ "turboCap": { "triggerC": 120 }, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
+    [InlineData("""{ "turboCap": { "triggerc": 95 }, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
+    [InlineData("""{ "startupIgnoreMs": -1,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "medianWindow": 0,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "smoothing": 0,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     public void Typos_and_bad_values_are_refused(string json) =>

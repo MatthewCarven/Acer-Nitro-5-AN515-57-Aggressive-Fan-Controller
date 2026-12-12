@@ -14,6 +14,7 @@ fanctl auto                         hand both fans back to the firmware
 fanctl max                          both fans to maximum
 fanctl run [--config <file>] [--dry-run] [--seconds <n>]
                                     follow the fan curves until Ctrl+C, then auto
+fanctl turbo [off|restore]          show whether turbo is on; switch it off by hand; put it back
 fanctl config                       print the default config, with comments
 ```
 
@@ -43,6 +44,13 @@ The exe ends up in `src/FanController.Cli/bin/Debug/net10.0-windows/fanctl.exe`.
 - **Failures.** A failed or implausible reading, a failed write, Ctrl+C, closing the window,
   logoff or shutdown all hand both fans back to auto. A hard kill (`taskkill /F`) can't be
   caught; if one happens, the fans stay at their last custom speed until `fanctl auto`.
+- **Heat guard (turbo cap).** If the smoothed CPU temperature stays at or above 95 °C for 3 s,
+  both fans go to 100% and turbo boost goes off through the power plan's (hidden) processor
+  performance boost mode, so the CPU runs at its 2.5 GHz base clock. Turbo comes back after
+  30 s below 85 °C, and always when fanctl stops. The original setting is saved to
+  `%ProgramData%\FanController\turbo-cap.json` before anything changes, so if fanctl dies
+  while capped, the next `fanctl run`, or `fanctl turbo restore`, puts it back. The CPU
+  normally holds itself at 92 °C, so this is a safety net. It's configured in `turboCap`.
 - **Interference.** If something else changes the fans (NitroSense's service, say), the next
   tick notices, says so, and sets them again.
 

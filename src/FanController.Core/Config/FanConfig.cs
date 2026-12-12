@@ -37,6 +37,14 @@ public sealed class FanConfig
           // sleeping dGPU, which costs battery.
           "useGpuTemperature": true,
 
+          // Safety net (Matthew, 2026-12-12). If the smoothed CPU temperature stays at or above
+          // triggerC for triggerSeconds, both fans go to 100% and turbo boost goes off (the
+          // power plan's processor performance boost mode), so the CPU runs at its 2.5 GHz
+          // base clock. Turbo comes back once the temperature has stayed below releaseC for
+          // releaseSeconds, and always when fanctl stops. The CPU normally holds itself at
+          // 92 °C, so this should rarely fire.
+          "turboCap": { "enabled": true, "triggerC": 95, "triggerSeconds": 3, "releaseC": 85, "releaseSeconds": 30 },
+
           // Each fan runs at the highest percent any of its rules asks for. A curve is a list
           // of [°C, %] points. Below a rule's first point, that rule asks for nothing, and a
           // fan with nothing asked of it goes back to the firmware's own auto curve.
@@ -78,6 +86,26 @@ public sealed class FanConfig
     public double HysteresisC { get; set; } = 4;
 
     public bool UseGpuTemperature { get; set; } = true;
+
+    public TurboCapConfig TurboCap { get; set; } = new();
+
+    public sealed class TurboCapConfig
+    {
+        public bool Enabled { get; set; } = true;
+        public double TriggerC { get; set; } = 95;
+        public double TriggerSeconds { get; set; } = 3;
+        public double ReleaseC { get; set; } = 85;
+        public double ReleaseSeconds { get; set; } = 30;
+    }
+
+    /// <summary>The 95 °C guard as configured, or null when it's switched off.</summary>
+    public TurboGuard? BuildTurboGuard() =>
+        TurboCap.Enabled
+            ? new TurboGuard(TurboCap.TriggerC, Ticks(TurboCap.TriggerSeconds), TurboCap.ReleaseC, Ticks(TurboCap.ReleaseSeconds))
+            : null;
+
+    // Rounds up: never less time than asked for, and at least one tick.
+    private int Ticks(double seconds) => Math.Max(1, (int)Math.Ceiling(seconds * 1000 / IntervalMs));
 
     public List<RuleConfig> CpuFan { get; set; } = [];
 
@@ -132,6 +160,12 @@ public sealed class FanConfig
         {
             if (IntervalMs is < 250 or > 10_000)
                 throw new ArgumentException($"intervalMs must be 250-10000, not {IntervalMs}.");
+            if (TurboCap.TriggerC is < 60 or > 105)
+                throw new ArgumentException($"turboCap.triggerC must be 60-105, not {TurboCap.TriggerC}.");
+            if (TurboCap.ReleaseC >= TurboCap.TriggerC)
+                throw new ArgumentException($"turboCap.releaseC ({TurboCap.ReleaseC}) must be below triggerC ({TurboCap.TriggerC}).");
+            if (TurboCap.TriggerSeconds is < 0.5 or > 600 || TurboCap.ReleaseSeconds is < 0.5 or > 600)
+                throw new ArgumentException("turboCap's triggerSeconds and releaseSeconds must be 0.5-600.");
             if (StartupIgnoreMs is < 0 or > 10_000)
                 throw new ArgumentException($"startupIgnoreMs must be 0-10000, not {StartupIgnoreMs}.");
             if (MedianWindow is < 1 or > 15)
