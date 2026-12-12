@@ -375,3 +375,10 @@ its ms → ticks conversion rounding down). A 10 s dry run alongside Matthew's r
 ignored the first 6 readings, filled the window, and settled on 32% at 62 °C: his curve,
 and what his live fanctl had set. No live load test: these defaults are what he's used
 all day, and one would mean stopping his running fanctl.
+
+## 2026-12-12 (night) — On GitHub
+
+Remote: https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller
+(public). The local `master` was renamed to `main` before the first push, to match Matthew's
+other repos. Before pushing, I scanned the tracked files for local paths, the machine name and
+personal details; there were none, beyond three path-free mentions of a "session scratchpad".

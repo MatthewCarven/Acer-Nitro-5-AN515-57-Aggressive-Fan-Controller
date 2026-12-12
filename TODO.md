@@ -1,6 +1,8 @@
 # Fan Controller — TODO
 
 - [x] Matthew: `git init` this folder (2026-12-12).
+- [ ] Matthew: pick a license. The repo is public with none, which means "all rights reserved".
+      CopyMaster has one, if he wants the same.
 - [x] First write test (2026-12-12): set custom, CPU fan to 80%, back to auto with
       `0x410009`. All three worked; see the worklog.
 - [x] Exercise the GPU fan's speed setter (`SetGamingFanSpeed(4 | pct << 8)`): works.
