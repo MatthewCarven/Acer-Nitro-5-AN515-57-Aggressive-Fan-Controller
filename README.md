@@ -47,3 +47,7 @@ The exe ends up in `src/FanController.Cli/bin/Debug/net10.0-windows/fanctl.exe`.
   tick notices, says so, and sets them again.
 
 `fanctl config > my.json`, edit, then `fanctl run --config my.json`.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
