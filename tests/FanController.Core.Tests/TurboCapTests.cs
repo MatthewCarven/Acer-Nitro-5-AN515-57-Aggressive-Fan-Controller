@@ -116,7 +116,7 @@ public sealed class TurboCapTests : IDisposable
         Assert.False(next.IsCapped);
         Assert.Equal((2u, 2u), _power.Boost[Balanced]);
         Assert.False(File.Exists(StatePath));
-        Assert.Contains(_log, l => l.Contains("earlier run left turbo capped"));
+        Assert.Contains(_log, l => l.Contains("turbo was left capped"));
     }
 
     [Fact]

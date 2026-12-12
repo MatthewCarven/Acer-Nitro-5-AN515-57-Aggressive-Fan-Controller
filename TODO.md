@@ -41,10 +41,11 @@
       at the next start, NitroSense switching the plan caught), both fans at 100% while capped,
       `fanctl turbo [off|restore]`. Checked: 109 tests, five planted bugs, a dry run at a
       60 °C test trigger, and a read of the real setting (Balanced, boost 2/2).
-- [ ] Live test of the turbo cap's real write (needs Matthew's OK; it changes a Windows power
-      setting): `fanctl turbo off` → `powercfg /qh` shows 0/0 → a short all-core load stays at
-      or below ~100% `% Processor Performance` (base clock) → `fanctl turbo restore` → 2/2.
-      This can run alongside his fanctl, since it doesn't touch the fans.
+- [x] Live test of the turbo cap's real write (2026-12-13): boost 0/0 took effect at once, and
+      the clock sat on base (100% `% Processor Performance`) under a full load, against 141% with
+      turbo; it restored to 2/2. See the worklog.
+- [ ] Measure how much cooler a sustained all-core load runs with turbo off (`fanctl turbo off`,
+      then a few minutes of load, against the same with turbo on). That's the point of the cap.
 - [ ] For longevity: under heavy load the CPU sits at 92 °C whatever the fans do, because it
       turns cooling headroom into clock speed. More fan cools the board, the GPU and the battery,
       but not the die. Lowering the die temperature means capping turbo or power (for example the

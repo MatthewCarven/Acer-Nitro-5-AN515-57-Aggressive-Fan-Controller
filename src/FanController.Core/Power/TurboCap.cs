@@ -122,7 +122,7 @@ public sealed class TurboCap : ITurboControl
         IReadOnlyList<SavedScheme> leftovers = ReadLeftovers(_statePath);
         if (leftovers.Count == 0)
             return;
-        _log("an earlier run left turbo capped; putting it back");
+        _log("turbo was left capped ('fanctl turbo off', or a run that stopped while capping); putting it back");
         _saved.AddRange(leftovers);
         Restore();
     }

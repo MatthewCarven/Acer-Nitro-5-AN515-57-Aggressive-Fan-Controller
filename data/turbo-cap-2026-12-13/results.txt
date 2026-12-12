@@ -1,0 +1,24 @@
+turbo-cap-test.ps1, 2026-12-13 (Matthew approved in chat). 12 s all-core loads (cpu_bench.py),
+% Processor Performance sampled every second. fanctl (Matthew's own, from publish/) was running
+the fans throughout; the test doesn't touch them.
+
+=== before
+turbo on (boost mode 2 on AC, 2 on battery)
+  Current AC Power Setting Index: 0x00000002
+  Current DC Power Setting Index: 0x00000002
+turbo-on : % Processor Performance mean 141 (min 140, max 143) = about 3,527 MHz;  work 544.7 M/s
+=== fanctl turbo off
+turbo capped on power scheme 381b4222-f694-41f0-9685-ff5bb260df2e (boost mode was 2 on AC, 2 on battery)
+turbo OFF (boost mode 0 on AC, 0 on battery)
+turbo stays off until 'fanctl turbo restore', or until 'fanctl run' starts.
+  Current AC Power Setting Index: 0x00000000
+  Current DC Power Setting Index: 0x00000000
+  state file present: True  [{"Scheme":"381b4222-f694-41f0-9685-ff5bb260df2e","Ac":2,"Dc":2}]
+turbo-off: % Processor Performance mean 100 (min 100, max 100) = about 2,491 MHz;  work 352.6 M/s
+=== fanctl turbo restore
+an earlier run left turbo capped; putting it back     <- reworded afterwards
+turbo restored on power scheme 381b4222-f694-41f0-9685-ff5bb260df2e (boost mode 2 on AC, 2 on battery)
+turbo on (boost mode 2 on AC, 2 on battery)
+  Current AC Power Setting Index: 0x00000002
+  Current DC Power Setting Index: 0x00000002
+  state file present: False

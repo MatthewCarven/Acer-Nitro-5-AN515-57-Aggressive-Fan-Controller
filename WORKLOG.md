@@ -416,3 +416,23 @@ run with the trigger lowered to 60 °C fired after 1 s: it "would" switch turbo 
 both fans to 100%, then "would" switch turbo back on at exit. The power plan stayed at 2/2.
 **Not yet done: the real write**, which changes a Windows setting and waits for Matthew's OK
 (TODO).
+
+## 2026-12-13 — The turbo cap's real write works
+
+Matthew approved it in chat. The test was `data/turbo-cap-2026-12-13/turbo-cap-test.ps1`: a
+12 s all-core load with turbo on, `fanctl turbo off`, the same load again, then
+`fanctl turbo restore` from a `finally`. The full output is in `results.txt` beside it.
+
+| | boost mode | `% Processor Performance` under load | clock | work |
+|---|---|---|---|---|
+| turbo on | 2 / 2 (Aggressive) | 141 (140-143) | about 3,530 MHz | 544.7 M/s |
+| **turbo off** | **0 / 0** | **100, every sample** | **about 2,490 MHz (base 2,496)** | 352.6 M/s (−35%) |
+
+- powrprof's writes took effect at once: `powercfg /qh` read 0/0, and the clock sat exactly on
+  base for the whole load.
+- The state file held `{"Scheme": "381b4222-…", "Ac": 2, "Dc": 2}` while capped. `turbo
+  restore` put back 2/2 and deleted it. The laptop ended exactly as it started.
+- Temperature wasn't recorded in this short test. How much cooler the CPU runs at base clock
+  under a sustained load is still to measure (TODO).
+- The restore message ("an earlier run left turbo capped") was misleading after a manual
+  `turbo off`, so it was reworded.
