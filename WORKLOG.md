@@ -544,3 +544,15 @@ Versions: a tag `v1.2.3` gives 1.2.3, anything else 0.0.0-ci.<run>.
   upload-artifact v7.
 - **Unsigned:** SmartScreen will warn, and the release notes say how to get past it. Signing
   costs money (TODO).
+
+## 2026-12-13 — v0.1.0 released
+
+Matthew: "publish v0.1.0". The first CI run on `main` (5824a5c) passed in 1 m 26 s, with all
+140 tests green on GitHub's runner. Its artifact was downloaded and checked: the checksums
+matched, the CI-built `fanctl status`/`turbo` read the real sensors, and a CI-built
+`fantray --dry-run` started and logged a status line. Then the annotated tag `v0.1.0` went
+up on the same commit, and the tag's run created
+[the release](https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller/releases/tag/v0.1.0)
+(not a draft or prerelease) with `fantray.exe` (51.8 MB), `fanctl.exe` (37.8 MB) and
+`SHA256SUMS.txt`. Downloaded without a GitHub login, as a visitor would: the checksums match,
+both report version `0.1.0+5824a5c`, and the downloaded `fanctl status` works.

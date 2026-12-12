@@ -99,7 +99,7 @@
       `.github/workflows/build.yml` tests every push and publishes self-contained single-file
       `fantray.exe` (~49 MB) and `fanctl.exe` (~36 MB), plus SHA256SUMS. A `v*` tag makes a
       Release with them, and the notes come from `.github/release-notes.md`.
-  - [ ] First release: tag `v0.1.0` (Matthew's call).
+  - [x] First release: `v0.1.0` (Matthew approved, 2026-12-13); downloads checked anonymously.
   - [ ] Code signing, so SmartScreen stops warning (costs money: a certificate or Azure
         Trusted Signing). Until then the notes explain "More info → Run anyway".
 - [ ] Step 3: start at logon with highest privileges (a scheduled task), then reapply after
