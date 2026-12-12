@@ -72,6 +72,20 @@
       is a guess that the two share heat pipes.
 - [ ] Step 2: tray app (WinForms NotifyIcon), showing temperatures and RPM in a tooltip, with
       a menu for auto / max / curves.
+  - [ ] **Manual turbo switch (Matthew, 2026-12-13):** a menu toggle "Turbo boost: on/off",
+        because turning it off "makes a huge difference to the heat generated". The app runs the
+        loop, so it should be the one owner of turbo: capped = manual OR the 95 °C guard. The
+        guard releasing mustn't switch a manual "off" back on. Show the state in the tooltip,
+        decide whether a manual "off" survives a restart, and put turbo back on when the app quits.
+- [ ] **Bug: `fanctl turbo off` while `fanctl run` is running shares one state file between two
+      processes.** If turbo is manually off and the run's guard then fires, the run reads the
+      already-off 0/0 as "the original", overwrites the file's true 2/2, and on release
+      "restores" 0/0 and deletes the file. **Turbo is left off with no record.** That needs
+      95 °C at base clock, so it's unlikely, but it would be silent. Also, starting
+      `fanctl run` puts back a manual `turbo off` (by design), and its constructor can't tell
+      a live run's entry from a dead run's. Fix: entries carry an owner (pid and start time);
+      a cap adopts an existing entry for the scheme instead of re-reading; Save/Restore
+      merge rather than overwrite; only dead owners' entries count as leftovers.
 - [ ] Step 3: start at logon with highest privileges (a scheduled task), then reapply after
       sleep/resume and AC/battery switches.
 - [ ] Step 4: curve editor in the tray app.
