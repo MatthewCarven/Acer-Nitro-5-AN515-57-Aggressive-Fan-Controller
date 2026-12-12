@@ -236,6 +236,23 @@ public sealed class TurboCapTests : IDisposable
     }
 
     [Fact]
+    public void Turbo_status_reads_the_setting_and_who_holds_it()
+    {
+        Func<TurboHolder, bool> alive = h => h.IsManual || !_dead.Contains(h);
+        Assert.True(TurboStatus.Read(_power, StatePath, alive).On);
+
+        NewCap(Manual).Cap();
+        NewCap(RunA).Cap();
+        TurboStatus both = TurboStatus.Read(_power, StatePath, alive);
+        Assert.Equal((false, true, true, false), (both.On, both.HeldByHand, both.HeldByGuard, both.LeftByDeadRun));
+
+        NewCap(Manual).Restore();
+        _dead.Add(RunA); // and the run dies, still holding it
+        TurboStatus left = TurboStatus.Read(_power, StatePath, alive);
+        Assert.Equal((false, false, false, true), (left.On, left.HeldByHand, left.HeldByGuard, left.LeftByDeadRun));
+    }
+
+    [Fact]
     public void The_current_process_counts_as_alive_and_a_made_up_one_does_not()
     {
         Assert.True(TurboHolder.IsAlive(TurboHolder.CurrentRun()));

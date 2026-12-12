@@ -28,7 +28,33 @@ dotnet build FanController.slnx
 dotnet test FanController.slnx
 ```
 
-The exe ends up in `src/FanController.Cli/bin/Debug/net10.0-windows/fanctl.exe`.
+The exes end up in `src/FanController.Cli/bin/Debug/net10.0-windows/fanctl.exe` and
+`src/FanController.Tray/bin/Debug/net10.0-windows/fantray.exe`.
+
+## fantray (the tray app)
+
+`fanctl run` behind a notification-area icon. The icon shows the CPU temperature: green
+under 70 °C, orange under 85 °C, red above. A blue bar along the bottom means turbo is off.
+Grey means it's starting up, and a black "!" means the last tick failed and the fans went
+back to the firmware.
+
+![fantray's icons at 16-32 px](docs/tray-icons.png)
+
+Hover for the mode, temperatures, fans and turbo. Right-click for:
+
+- **Fans: curves / firmware auto / max (100%).** In every mode the sensors keep being read, and
+  the 95 °C guard still applies.
+- **Turbo boost.** Untick it to switch turbo off by hand (the same hold as
+  `fanctl turbo off`, so it lasts across restarts until you tick it again).
+- **Open config, Reload config, Open log.** The config is `fan.config` beside `fantray.exe`
+  (or `--config <file>`); the log is `%ProgramData%\FanController\fantray.log`.
+- **Exit.** The fans go back to auto, and the guard lets go of turbo; logging off and
+  shutting down do the same.
+
+It warns with a notification when the guard fires, when it lets go, and when a tick fails.
+`fantray --dry-run` reads and shows everything but writes nothing, so it can sit beside a
+running `fanctl run`. Only one program drives the fans at a time: a real `fantray` and
+`fanctl run` refuse to start while the other is running.
 
 ## How `run` decides
 

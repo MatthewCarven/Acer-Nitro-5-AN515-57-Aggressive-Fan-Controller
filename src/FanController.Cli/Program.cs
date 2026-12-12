@@ -205,6 +205,14 @@ internal static class Program
         using var output = new ConsoleOutput();
         s_output = output;
 
+        // One fan driver at a time: another 'fanctl run' or the tray app would fight this one.
+        using ControlLock? control = dryRun ? null : ControlLock.TryAcquire();
+        if (!dryRun && control is null)
+        {
+            Console.Error.WriteLine("something else is already driving the fans (another 'fanctl run', or fantray); stop it first.");
+            return 1;
+        }
+
         using AcerGamingWmi wmi = AcerGamingWmi.Open();
         IFanHardware hardware = dryRun ? new DryRunFanHardware(wmi, Log) : wmi;
 

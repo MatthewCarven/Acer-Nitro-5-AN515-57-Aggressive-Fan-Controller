@@ -70,9 +70,20 @@
       afterwards was Matthew switching it back by hand, not NitroSense acting on its own.
 - [ ] Tune the default curves on real loads (the chess engine, games). The GPU fan's CPU rule
       is a guess that the two share heat pipes.
-- [ ] Step 2: tray app (WinForms NotifyIcon), showing temperatures and RPM in a tooltip, with
-      a menu for auto / max / curves.
-  - [ ] **Manual turbo switch (Matthew, 2026-12-13):** a menu toggle "Turbo boost: on/off",
+- [x] Step 2, first cut (2026-12-13): `fantray`. A WinForms NotifyIcon whose icon is the CPU
+      temperature, coloured by heat, with a bar while turbo is off. A tooltip, and a menu for
+      curves / firmware auto / max, turbo, config, log and exit. The loop runs on its own
+      thread, every way out hands the fans back, there are notifications for the guard and
+      for failures, a dry-run mode, and a control lock shared with `fanctl run`.
+  - [ ] Try it for real (Matthew): stop fanctl, republish, run `publish\fantray.exe`.
+  - [ ] Left-click to open the menu (only right-click does now).
+  - [ ] Remember the fan mode across restarts (it always starts on curves).
+  - [ ] Re-assert a manual turbo hold on a power scheme switched since (the guard does; a
+        manual hold covers only the scheme that was active when it was taken, as in the CLI).
+  - [ ] Icon at non-100% DPI: it uses `SystemInformation.SmallIconSize` at start-up; check
+        it's crisp, and redraw on a DPI change.
+  - [x] **Manual turbo switch (Matthew, 2026-12-13):** done in the first cut, as a menu tick.
+        A manual off lasts across restarts, like `fanctl turbo off`. Original note: a menu toggle "Turbo boost: on/off",
         because turning it off "makes a huge difference to the heat generated". The app runs the
         loop, so it should be the one owner of turbo: capped = manual OR the 95 °C guard. The
         guard releasing mustn't switch a manual "off" back on. Show the state in the tooltip,

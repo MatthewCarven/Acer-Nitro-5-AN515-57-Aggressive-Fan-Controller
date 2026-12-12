@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/FanController.Core/FanController.Core.csproj" />
     <Project Path="src/FanController.Cli/FanController.Cli.csproj" />
+    <Project Path="src/FanController.Tray/FanController.Tray.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FanController.Core.Tests/FanController.Core.Tests.csproj" />

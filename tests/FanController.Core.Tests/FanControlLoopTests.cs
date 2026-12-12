@@ -79,6 +79,59 @@ public class FanControlLoopTests
     }
 
     [Fact]
+    public void Max_mode_runs_both_fans_at_100_whatever_the_curves_say()
+    {
+        _hardware.CpuTemperature = 60; // below both curves: they'd say auto
+        _loop.Mode = ControlMode.Max;
+        TickResult r = _loop.Tick();
+        Assert.Equal((100, 100), (r.CpuPercent, r.GpuPercent));
+        Assert.Equal((FanMode.Custom, FanMode.Custom), _hardware.Modes);
+        Assert.Equal(100, _hardware.Speeds[Fan.Cpu]);
+        Assert.Equal(100, _hardware.Speeds[Fan.Gpu]);
+    }
+
+    [Fact]
+    public void Firmware_auto_mode_hands_both_fans_to_the_firmware_but_keeps_reading()
+    {
+        _hardware.CpuTemperature = 88;
+        _gpu.Celsius = 78;
+        _loop.Tick();
+        Assert.Equal((FanMode.Custom, FanMode.Custom), _hardware.Modes);
+
+        _loop.Mode = ControlMode.FirmwareAuto;
+        TickResult r = _loop.Tick();
+        Assert.Equal((null, null), (r.CpuPercent, r.GpuPercent));
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+        Assert.Equal(88, r.Temperatures[Sensor.Cpu]);
+    }
+
+    [Fact]
+    public void Back_to_curves_the_curves_take_over_again()
+    {
+        _hardware.CpuTemperature = 85;
+        _loop.Mode = ControlMode.Max;
+        _loop.Tick();
+        _loop.Mode = ControlMode.Curves;
+        TickResult r = _loop.Tick();
+        Assert.Equal(70, r.CpuPercent); // 85 °C on the 80→40, 90→100 curve
+        Assert.Equal(70, _hardware.Speeds[Fan.Cpu]);
+    }
+
+    [Fact]
+    public void The_heat_guard_overrides_firmware_auto()
+    {
+        var turbo = new FakeTurbo();
+        FanControlLoop loop = LoopWithTurbo(turbo);
+        loop.Mode = ControlMode.FirmwareAuto;
+        _hardware.CpuTemperature = 96;
+        loop.Tick();
+        TickResult r = loop.Tick();
+        Assert.True(r.TurboCapped);
+        Assert.Equal((100, 100), (r.CpuPercent, r.GpuPercent));
+        Assert.Equal((FanMode.Custom, FanMode.Custom), _hardware.Modes);
+    }
+
+    [Fact]
     public void At_95_degrees_turbo_goes_off_and_both_fans_go_to_100()
     {
         var turbo = new FakeTurbo();

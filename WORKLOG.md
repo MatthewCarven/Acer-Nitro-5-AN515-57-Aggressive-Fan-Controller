@@ -488,3 +488,40 @@ fix it.
 - Noticed on the way: the turbo test's "an earlier run left turbo capped" message came from a
   stale Debug `fanctl.exe`. `dotnet test` rebuilds Core into the test folder, but not the Cli's
   copy, so build the solution after changing Core.
+
+## 2026-12-13 — fantray, the tray app (step 2, first cut)
+
+Matthew: "let's start on the tray app". `src/FanController.Tray` builds `fantray.exe`
+(WinForms, net10.0-windows, requireAdministrator, PerMonitorV2).
+
+- **Shape:** an `ApplicationContext` with a `NotifyIcon` and no window. The fan loop runs on a
+  thread of its own, as fanctl's console output did, so a busy UI can't stall it. Each tick it
+  posts a snapshot (the `TickResult` plus a `TurboStatus` read) to the UI. A UI that falls
+  behind skips to the latest snapshot rather than queueing them.
+- **Icon:** the smoothed CPU temperature drawn on a square: green < 70 °C, orange < 85, red
+  above. A light-blue bar means turbo is off, grey means warming up, black "!" means a failed
+  tick. It's redrawn only when what it shows changes, and the old HICON is destroyed after
+  each swap. Rendered at 16-32 px into `docs/tray-icons.png`. The first render had a
+  dark fringe from anti-aliasing the square; that was fixed.
+- **Menu:** info lines (temperatures, fans, turbo). Fans: curves / firmware auto / max (100%
+  custom, the tested path, not the firmware's untested max mode). A Turbo boost tick (the
+  same manual hold as `fanctl turbo off`). Open config (writes the defaults first if there's
+  no file), Reload config (the old loop releases, and a fresh one warms up), Open log, Exit.
+- **Core changes:** `FanControlLoop.Mode` (`ControlMode`: Curves / Max / FirmwareAuto).
+  The policies keep updating in every mode so their hysteresis is current, and the 95 °C
+  guard overrides every mode. `ControlLock`: a global named mutex that a real `fantray` and
+  `fanctl run` both take, so two loops never fight; a dead holder frees it. `TurboStatus`:
+  the boost mode plus who holds it off. `TrayText`: every word and icon choice, kept out of
+  the UI so it can be tested (the tooltip must stay within Windows' 127 characters).
+- **Ways out:** Exit, `SessionEnded` (logoff/shutdown) and `ProcessExit` all release (fans to
+  auto, turbo hold let go). A bug in a menu handler is logged, not fatal.
+  `fantray.log` (events, plus a status line a minute) lives in `%ProgramData%\FanController`,
+  capped at 1 MiB.
+- **Checks:** 140 tests. Six planted bugs were caught: max ignored, firmware auto beating
+  the guard, the lock never refusing, the tooltip cutting the turbo line, the hot threshold
+  made exclusive, and the status ignoring the guard. The lock bug first showed up as a crashed
+  test host (`ReleaseMutex` on a mutex the thread didn't own, thrown on a background thread).
+  The test helper now brings that exception back to the test. A `--dry-run` fantray ran
+  beside Matthew's fanctl: the loop ran, its would-set lines followed his curve, and the
+  status line reached the log.
+- **Not yet:** a real run. It needs fanctl stopped, and fanctl republished with the lock.

@@ -51,6 +51,17 @@ public sealed class FanControlLoop
     private int _ignoredTicks;
     private bool _inFailSafe;
     private bool _released;
+    private volatile ControlMode _mode = ControlMode.Curves;
+
+    /// <summary>
+    /// Who decides the speeds, from the next tick on; safe to set from another thread. The
+    /// 95 °C guard overrides every mode.
+    /// </summary>
+    public ControlMode Mode
+    {
+        get => _mode;
+        set => _mode = value;
+    }
 
     /// <param name="startupIgnoreTicks">
     /// Ticks at the start whose readings are checked but not used: fanctl's own start heats the
@@ -117,8 +128,20 @@ public sealed class FanControlLoop
             if (temperatures is null)
                 return new TickResult(now, cpuRaw, NoTemperatures, null, null, null, null, null, WarmingUp: true);
 
+            // The policies run in every mode, so their hysteresis is current when the curves take over again.
             int? cpuPercent = _cpuFan.Update(temperatures);
             int? gpuPercent = _gpuFan.Update(temperatures);
+            switch (_mode)
+            {
+                case ControlMode.Max:
+                    cpuPercent = 100;
+                    gpuPercent = 100;
+                    break;
+                case ControlMode.FirmwareAuto:
+                    cpuPercent = null;
+                    gpuPercent = null;
+                    break;
+            }
             bool capped = UpdateTurbo(temperatures[Sensor.Cpu]);
             if (capped)
             {
