@@ -24,9 +24,10 @@ internal static class Program
                                               --dry-run reads the sensors but writes nothing;
                                               --seconds stops by itself after n seconds.
                                               At 95 °C it also switches turbo off (see config).
-          fanctl turbo [off|restore]          show whether turbo is on; off switches it off by
-                                              hand; restore puts it back (after 'off', or after
-                                              a run that died while capping it)
+          fanctl turbo [off|restore]          show whether turbo is on, and what holds it off;
+                                              off switches it off by hand, and it stays off
+                                              (across runs) until restore; restore also puts
+                                              back turbo left off by a run that died
           fanctl config                       print the default config, with comments
         """;
 
@@ -72,7 +73,7 @@ internal static class Program
     {
         using AcerGamingWmi hardware = AcerGamingWmi.Open();
         using NvmlGpuTemperature? gpu = NvmlGpuTemperature.TryOpen(out _);
-        WarnAboutLeftovers();
+        DescribeTurboHolders(Console.WriteLine);
         while (true)
         {
             (FanMode cpuMode, FanMode gpuMode) = hardware.GetModes();
@@ -91,27 +92,34 @@ internal static class Program
 
     private static int Turbo(string[] args)
     {
+        string state = TurboCap.DefaultStatePath;
         if (args.Length == 1)
         {
             Console.WriteLine(TurboText());
-            WarnAboutLeftovers();
+            DescribeTurboHolders(Console.WriteLine);
             return 0;
         }
         if (args.Length == 2 && args[1] == "off")
         {
-            // The same crash-safe cap the guard uses: the originals go to the state file first.
-            // A new TurboCap puts back any leftovers first, so this saves the true originals.
-            var cap = new TurboCap(new WindowsPowerSettings(), TurboCap.DefaultStatePath, Console.WriteLine);
-            cap.Cap();
+            // The same crash-safe cap the guard uses, held for "manual": it stays until
+            // 'fanctl turbo restore', whatever runs start, stop or let go meanwhile.
+            new TurboCap(new WindowsPowerSettings(), state, TurboHolder.Manual, log: Console.WriteLine).Cap();
             Console.WriteLine(TurboText());
-            Console.WriteLine("turbo stays off until 'fanctl turbo restore', or until 'fanctl run' starts.");
+            Console.WriteLine("turbo stays off until 'fanctl turbo restore'.");
             return 0;
         }
         if (args.Length != 2 || args[1] != "restore")
             return BadUsage("usage: fanctl turbo [off|restore]");
-        if (!TurboCap.RestoreLeftovers(new WindowsPowerSettings(), TurboCap.DefaultStatePath, Console.WriteLine))
-            Console.WriteLine("nothing to restore: no run left turbo capped.");
+        bool anything = TurboCap.ReadState(state).Count > 0;
+        // Constructing it puts back caps left by runs that died; Restore lets go of the manual one.
+        var manual = new TurboCap(new WindowsPowerSettings(), state, TurboHolder.Manual, log: Console.WriteLine);
+        manual.Restore();
+        if (manual.IsCapped)
+            throw new InvalidOperationException("couldn't restore every power scheme; the state file is kept for another try.");
+        if (!anything)
+            Console.WriteLine("nothing to restore: fanctl isn't holding turbo off.");
         Console.WriteLine(TurboText());
+        DescribeTurboHolders(Console.WriteLine);
         return 0;
     }
 
@@ -130,10 +138,18 @@ internal static class Program
         }
     }
 
-    private static void WarnAboutLeftovers()
+    /// <summary>One line per scheme fanctl holds turbo off on: by hand, by a run's guard, or left by a dead run.</summary>
+    private static void DescribeTurboHolders(Action<string> write)
     {
-        if (TurboCap.ReadLeftovers(TurboCap.DefaultStatePath).Count > 0)
-            Console.WriteLine("!! an earlier run left turbo capped: 'fanctl turbo restore' (or starting 'fanctl run') puts it back.");
+        foreach (CappedScheme e in TurboCap.ReadState(TurboCap.DefaultStatePath))
+        {
+            List<TurboHolder> live = e.Holders.Where(TurboHolder.IsAlive).ToList();
+            write(live.Count == 0
+                ? "!! turbo was left off by a fanctl that stopped while capping: 'fanctl turbo restore' or 'fanctl run' puts it back."
+                : "turbo held off by " + string.Join(" and ", live.Select(h => h.IsManual
+                    ? "hand ('fanctl turbo off'), until 'fanctl turbo restore'"
+                    : $"the heat guard of fanctl run (pid {h.Pid})")) + ".");
+        }
     }
 
     private static int Set(string[] args)
@@ -201,22 +217,17 @@ internal static class Program
         }
         using NvmlGpuTemperature? gpuScope = gpu;
 
-        // The 95 °C guard. A real run first puts back anything an earlier run left capped (the
-        // TurboCap constructor does that); a dry run only says so, since it writes nothing.
+        // The 95 °C guard. A real run first puts back anything a run that died left capped (the
+        // TurboCap constructor does that) and leaves a manual 'fanctl turbo off' alone; a dry run
+        // writes nothing.
         TurboGuard? turboGuard = config.BuildTurboGuard();
         ITurboControl? turbo = null;
         if (turboGuard is not null)
         {
-            if (dryRun)
-            {
-                turbo = new DryRunTurboControl(Log);
-                if (TurboCap.ReadLeftovers(TurboCap.DefaultStatePath).Count > 0)
-                    Log("an earlier run left turbo capped; a real run (or 'fanctl turbo restore') puts it back");
-            }
-            else
-            {
-                turbo = new TurboCap(new WindowsPowerSettings(), TurboCap.DefaultStatePath, Log);
-            }
+            turbo = dryRun
+                ? new DryRunTurboControl(Log)
+                : new TurboCap(new WindowsPowerSettings(), TurboCap.DefaultStatePath, TurboHolder.CurrentRun(), log: Log);
+            DescribeTurboHolders(Log);
             Log($"turbo guard on: off at {config.TurboCap.TriggerC} °C for {config.TurboCap.TriggerSeconds} s, " +
                 $"back on below {config.TurboCap.ReleaseC} °C for {config.TurboCap.ReleaseSeconds} s");
         }

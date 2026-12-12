@@ -1,4 +1,9 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FanController.Power;
 
@@ -14,15 +19,71 @@ public interface ITurboControl
     /// </summary>
     void Cap();
 
-    /// <summary>Puts back every value <see cref="Cap"/> changed. Safe to call when not capped.</summary>
+    /// <summary>Lets go of every cap <see cref="Cap"/> took. Safe to call when not capped.</summary>
     void Restore();
 }
 
 /// <summary>
-/// Turbo off through the power plan's boost mode (0 = Disabled), so the CPU runs at its
-/// 2.5 GHz base clock. The original values are written to a state file <em>before</em>
-/// anything changes, so that if fanctl dies while capped, the next start puts them back
-/// (the constructor does that) and turbo isn't left off for good.
+/// Who holds turbo off: 'fanctl turbo off' (until 'fanctl turbo restore'), or a running
+/// fanctl's 95 °C guard (until it lets go, or that process is gone).
+/// </summary>
+public sealed record TurboHolder(string Kind, int Pid = 0, long StartedUtcTicks = 0)
+{
+    public const string ManualKind = "manual";
+    public const string RunKind = "run";
+
+    public static TurboHolder Manual { get; } = new(ManualKind);
+
+    public static TurboHolder CurrentRun()
+    {
+        using Process me = Process.GetCurrentProcess();
+        return new TurboHolder(RunKind, me.Id, me.StartTime.ToUniversalTime().Ticks);
+    }
+
+    [JsonIgnore]
+    public bool IsManual => Kind == ManualKind;
+
+    /// <summary>A manual hold lasts until restored; a run's lasts while that very process runs.</summary>
+    public static bool IsAlive(TurboHolder holder)
+    {
+        if (holder.IsManual)
+            return true;
+        try
+        {
+            using Process p = Process.GetProcessById(holder.Pid);
+            // The same pid with another start time is a different process reusing the number.
+            return Math.Abs(p.StartTime.ToUniversalTime().Ticks - holder.StartedUtcTicks) < TimeSpan.TicksPerSecond;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    public override string ToString() => IsManual ? "'fanctl turbo off'" : $"fanctl run (pid {Pid})";
+}
+
+/// <summary>A power scheme fanctl has turbo off on: its original boost mode, and who holds it off.</summary>
+public sealed class CappedScheme
+{
+    public Guid Scheme { get; set; }
+
+    /// <summary>The original boost mode on AC, put back once nobody holds the cap.</summary>
+    public uint Ac { get; set; }
+
+    public uint Dc { get; set; }
+
+    /// <summary>Empty in a state file from before holders were recorded: nobody's, so put back.</summary>
+    public List<TurboHolder> Holders { get; set; } = [];
+}
+
+/// <summary>
+/// Turbo off through the power plan's boost mode (0 = Disabled), so the CPU runs at its 2.5 GHz
+/// base clock. Several holders can share one cap (the guard in 'fanctl run' and 'fanctl turbo off'
+/// by hand, in two processes), so a state file keeps, per scheme, the <em>original</em> boost
+/// mode, written before anything changes, and who holds it off. The original goes back only
+/// when the last holder lets go. A run that dies while capping stops counting as a holder,
+/// and whichever fanctl starts next puts its caps back.
 /// </summary>
 public sealed class TurboCap : ITurboControl
 {
@@ -30,108 +91,187 @@ public sealed class TurboCap : ITurboControl
 
     private readonly IPowerSettings _power;
     private readonly string _statePath;
+    private readonly TurboHolder _self;
+    private readonly Func<TurboHolder, bool> _isAlive;
     private readonly Action<string> _log;
-    private readonly List<SavedScheme> _saved = [];
+    private readonly HashSet<Guid> _held = [];
 
-    public sealed record SavedScheme(Guid Scheme, uint Ac, uint Dc);
-
-    public TurboCap(IPowerSettings power, string statePath, Action<string>? log = null)
+    /// <param name="self">Who this instance caps for.</param>
+    /// <param name="isAlive">Whether a holder still holds (default <see cref="TurboHolder.IsAlive"/>).</param>
+    public TurboCap(IPowerSettings power, string statePath, TurboHolder self,
+        Func<TurboHolder, bool>? isAlive = null, Action<string>? log = null)
     {
         _power = power;
         _statePath = statePath;
+        _self = self;
+        _isAlive = isAlive ?? TurboHolder.IsAlive;
         _log = log ?? (_ => { });
-        RecoverLeftovers();
+        WithState(entries =>
+        {
+            PutBackAbandoned(entries);
+            foreach (CappedScheme e in entries)
+                if (e.Holders.Contains(_self))
+                    _held.Add(e.Scheme); // a manual hold taken by an earlier 'fanctl turbo off'
+            Write(entries);
+        });
     }
 
     /// <summary>Where fanctl keeps the state file: %ProgramData%\FanController\turbo-cap.json.</summary>
     public static string DefaultStatePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FanController", "turbo-cap.json");
 
-    /// <summary>Schemes a run capped and never got to restore, from the state file; empty if there's none.</summary>
-    public static IReadOnlyList<SavedScheme> ReadLeftovers(string statePath)
+    /// <summary>Every scheme fanctl has turbo off on, from the state file; empty if there's none.</summary>
+    public static IReadOnlyList<CappedScheme> ReadState(string statePath)
     {
         if (!File.Exists(statePath))
             return [];
-        return JsonSerializer.Deserialize<List<SavedScheme>>(File.ReadAllText(statePath)) ?? [];
+        List<CappedScheme> entries = JsonSerializer.Deserialize<List<CappedScheme>>(File.ReadAllText(statePath)) ?? [];
+        foreach (CappedScheme e in entries)
+            e.Holders ??= [];
+        return entries;
     }
 
-    /// <summary>Puts back what an earlier run left capped. False if nothing was left capped.</summary>
-    public static bool RestoreLeftovers(IPowerSettings power, string statePath, Action<string>? log = null)
-    {
-        if (ReadLeftovers(statePath).Count == 0)
-            return false;
-        var cap = new TurboCap(power, statePath, log);
-        if (cap.IsCapped)
-            throw new InvalidOperationException("couldn't restore every power scheme; the state file is kept for another try.");
-        return true;
-    }
-
-    public bool IsCapped => _saved.Count > 0;
+    public bool IsCapped => _held.Count > 0;
 
     public void Cap()
     {
         Guid active = _power.GetActiveScheme();
-        if (_saved.Any(s => s.Scheme == active))
+        if (_held.Contains(active) && _power.ReadBoostMode(active) == (BoostDisabled, BoostDisabled))
+            return; // the every-tick case: nothing to do, and no file to touch
+        WithState(entries =>
         {
-            if (_power.ReadBoostMode(active) == (BoostDisabled, BoostDisabled))
-                return;
-            _log("turbo was switched back on by something else; capping it again");
-        }
-        else
-        {
-            (uint ac, uint dc) = _power.ReadBoostMode(active);
-            _saved.Add(new SavedScheme(active, ac, dc));
-            Save(); // before changing anything
-            _log($"turbo capped on power scheme {active} (boost mode was {ac} on AC, {dc} on battery)");
-        }
-        _power.WriteBoostMode(active, BoostDisabled, BoostDisabled);
-        _power.Activate(active);
+            CappedScheme? entry = entries.Find(e => e.Scheme == active);
+            if (entry is null)
+            {
+                (uint ac, uint dc) = _power.ReadBoostMode(active);
+                entries.Add(new CappedScheme { Scheme = active, Ac = ac, Dc = dc, Holders = [_self] });
+                Write(entries); // the original goes on record before anything changes
+                _log($"turbo capped on power scheme {active} (boost mode was {ac} on AC, {dc} on battery)");
+            }
+            else
+            {
+                if (!entry.Holders.Contains(_self))
+                {
+                    // Someone else's cap: what the scheme reads now is their 0, not the original,
+                    // so the original on record stays as it is.
+                    string others = Describe(entry.Holders);
+                    entry.Holders.Add(_self);
+                    Write(entries);
+                    _log($"turbo already capped on power scheme {active}{(others.Length > 0 ? $" by {others}" : "")}; {_self} holds it too");
+                }
+                if (_power.ReadBoostMode(active) == (BoostDisabled, BoostDisabled))
+                {
+                    _held.Add(active);
+                    return;
+                }
+                _log("turbo was switched back on by something else; capping it again");
+            }
+            _held.Add(active);
+            _power.WriteBoostMode(active, BoostDisabled, BoostDisabled);
+            _power.Activate(active);
+        });
     }
 
     public void Restore()
     {
-        if (_saved.Count == 0)
+        if (_held.Count == 0)
             return;
-        Guid active = _power.GetActiveScheme();
-        var failed = new List<SavedScheme>();
-        foreach (SavedScheme s in _saved)
+        WithState(entries =>
         {
-            try
+            foreach (CappedScheme e in entries.Where(e => e.Holders.Contains(_self)).ToList())
             {
-                _power.WriteBoostMode(s.Scheme, s.Ac, s.Dc);
-                if (s.Scheme == active)
-                    _power.Activate(active);
-                _log($"turbo restored on power scheme {s.Scheme} (boost mode {s.Ac} on AC, {s.Dc} on battery)");
+                List<TurboHolder> others = e.Holders.Where(h => !h.Equals(_self) && _isAlive(h)).ToList();
+                if (others.Count > 0)
+                {
+                    e.Holders.Remove(_self);
+                    _log($"turbo stays off on power scheme {e.Scheme}: {Describe(others)} still holds it");
+                }
+                else
+                {
+                    // On failure this stays a holder: a later Restore tries again, and so does the
+                    // next fanctl to start once this process is gone.
+                    PutBack(entries, e);
+                }
             }
-            catch (Exception ex)
-            {
-                failed.Add(s);
-                _log($"couldn't restore turbo on power scheme {s.Scheme}: {ex.Message}");
-            }
+            _held.RemoveWhere(s => !entries.Any(e => e.Scheme == s && e.Holders.Contains(_self)));
+            Write(entries);
+        });
+    }
+
+    /// <summary>Puts back the original on every scheme whose holders are all gone.</summary>
+    private void PutBackAbandoned(List<CappedScheme> entries)
+    {
+        foreach (CappedScheme e in entries.ToList())
+        {
+            e.Holders.RemoveAll(h => !h.Equals(_self) && !_isAlive(h));
+            if (e.Holders.Count > 0)
+                continue;
+            _log($"turbo was left capped on power scheme {e.Scheme} by a fanctl that stopped while capping; putting it back");
+            PutBack(entries, e);
         }
-        _saved.Clear();
-        _saved.AddRange(failed);
-        if (_saved.Count == 0)
-            File.Delete(_statePath);
-        else
-            Save(); // so the next start tries again
     }
 
-    private void RecoverLeftovers()
+    private bool PutBack(List<CappedScheme> entries, CappedScheme e)
     {
-        IReadOnlyList<SavedScheme> leftovers = ReadLeftovers(_statePath);
-        if (leftovers.Count == 0)
+        try
+        {
+            _power.WriteBoostMode(e.Scheme, e.Ac, e.Dc);
+            if (e.Scheme == _power.GetActiveScheme())
+                _power.Activate(e.Scheme);
+            entries.Remove(e);
+            _log($"turbo restored on power scheme {e.Scheme} (boost mode {e.Ac} on AC, {e.Dc} on battery)");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log($"couldn't restore turbo on power scheme {e.Scheme}: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static string Describe(IEnumerable<TurboHolder> holders) => string.Join(" and ", holders);
+
+    /// <summary>Read, change and write the state file with no other fanctl doing the same.</summary>
+    private void WithState(Action<List<CappedScheme>> change)
+    {
+        using var mutex = new Mutex(false, MutexName(_statePath));
+        try
+        {
+            mutex.WaitOne();
+        }
+        catch (AbandonedMutexException)
+        {
+            // A fanctl died holding it. It's ours now, and the file is replaced whole, never half-written.
+        }
+        try
+        {
+            change(ReadState(_statePath).ToList());
+        }
+        finally
+        {
+            mutex.ReleaseMutex();
+        }
+    }
+
+    private static string MutexName(string statePath)
+    {
+        byte[] path = Encoding.UTF8.GetBytes(Path.GetFullPath(statePath).ToUpperInvariant());
+        return @"Global\FanController.TurboCap." + Convert.ToHexString(SHA256.HashData(path))[..16];
+    }
+
+    private void Write(List<CappedScheme> entries)
+    {
+        if (entries.Count == 0)
+        {
+            // File.Delete is a no-op for a missing file, but throws for a missing folder (a machine
+            // that has never capped turbo).
+            if (File.Exists(_statePath))
+                File.Delete(_statePath);
             return;
-        _log("turbo was left capped ('fanctl turbo off', or a run that stopped while capping); putting it back");
-        _saved.AddRange(leftovers);
-        Restore();
-    }
-
-    private void Save()
-    {
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
         string temp = _statePath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(_saved));
+        File.WriteAllText(temp, JsonSerializer.Serialize(entries));
         File.Move(temp, _statePath, overwrite: true);
     }
 }

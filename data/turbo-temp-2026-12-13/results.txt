@@ -1,0 +1,13 @@
+run          window       CPU C  max  sys C    MHz  work M/s  CPU fan  CPU %  GPU fan    n
+A1-turbo-on  first 30 s    92.0   92   81.9   3572     553.0     5338   93.2     5688   19
+A1-turbo-on  last 60 s     92.0   92   80.8   3481     556.9     5726  100.0     6109   38
+A1-turbo-on  all           92.0   92   81.0   3508     556.9     5674   98.9     6037  118
+B-turbo-off  first 30 s    70.9   71   80.9   2491     364.4     4112   40.1     4288   18
+B-turbo-off  last 60 s     70.0   70   80.3   2491     378.0     4123   41.0     4287   37
+B-turbo-off  all           70.3   71   80.5   2491     379.5     4126   40.9     4288  114
+A2-turbo-on  first 30 s    91.6   92   80.5   3556     550.6     5379   91.8     5492   19
+A2-turbo-on  last 60 s     92.0   92   80.4   3471     552.6     5744  100.0     6103   39
+A2-turbo-on  all           91.9   92   80.7   3495     549.6     5685   98.7     6002  118
+
+last 60 s  turbo off vs the mean of the two turbo-on runs: CPU -22.0 C, system -0.3 C, clock -28%, work -32%, CPU fan -1612 rpm   (turbo-on runs differ by +0.0 C)
+all        turbo off vs the mean of the two turbo-on runs: CPU -21.7 C, system -0.3 C, clock -29%, work -31%, CPU fan -1553 rpm   (turbo-on runs differ by -0.1 C)

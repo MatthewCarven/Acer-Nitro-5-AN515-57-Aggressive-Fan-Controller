@@ -436,3 +436,55 @@ Matthew approved it in chat. The test was `data/turbo-cap-2026-12-13/turbo-cap-t
   under a sustained load is still to measure (TODO).
 - The restore message ("an earlier run left turbo capped") was misleading after a manual
   `turbo off`, so it was reworded.
+
+## 2026-12-13 — What turbo off buys: 22 °C
+
+Matthew approved it in chat. The test was `data/turbo-temp-2026-12-13/turbo-temp.ps1`: three
+3-minute all-core loads (`cpu_bench.py`), each from a cool start (the CPU was back under 66 °C
+within 5 s each time). The runs were turbo on, turbo off (`fanctl turbo off`), then turbo on
+again, to check for drift. Matthew's fanctl (his curves, with the 95 °C guard) drove the fans
+throughout. Samples were taken every ~1.5 s: temperatures, `% Processor Performance`, fan modes,
+percent and rpm. The output is `results.txt`.
+
+| last 60 s of load | CPU °C | clock | work | CPU fan | GPU fan |
+|---|---|---|---|---|---|
+| A1 turbo on | 92.0 | ~3,480 MHz | 556.9 M/s | 5,726 rpm (100%) | 6,109 rpm |
+| **B turbo off** | **70.0** | 2,491 MHz | 378.0 M/s | **4,123 rpm (41%)** | 4,287 rpm |
+| A2 turbo on | 92.0 | ~3,470 MHz | 552.6 M/s | 5,744 rpm (100%) | 6,103 rpm |
+
+- **Turbo off: −22 °C on the CPU**, the CPU fan ~1,600 rpm slower (41% against 100% on his
+  curve), for −32% work and −28% clock. The two turbo-on runs agree to 0.0 °C, so there was
+  no drift.
+- With turbo on, the CPU sits at its 92 °C ceiling from the first 30 s; with it off, it
+  settles at 70-71 °C. The system sensor barely moves (−0.3 °C).
+- The guard never fired (the maximum was 92 °C).
+- Matthew: turning it off "makes a huge difference to the heat generated". He wants a manual
+  switch in the tray app (TODO).
+
+## 2026-12-13 — Turbo holders: the shared state-file bug fixed
+
+While thinking through the manual switch, I found that `fanctl turbo off` and a running
+`fanctl run` shared one state file with no idea of each other. If the guard fired while turbo
+was manually off, it read the manual 0/0 as "the original", overwrote the true 2/2, and on
+release "restored" 0/0 and deleted the file: turbo off for good, silently. Matthew said to
+fix it.
+
+- `turbo-cap.json` now holds, per scheme, the original boost mode (recorded once, before
+  anything changes) and its **holders**: `manual`, or a run identified by pid and process start
+  time (so a reused pid doesn't count). A cap on a scheme that already has an entry joins its
+  holders, and never re-reads the original. The original goes back only when the last
+  holder lets go. Every fanctl that starts prunes holders whose process is gone, and puts
+  back schemes nobody holds. A file from before holders existed counts as nobody's, so it's
+  put back. Changes to the file happen under a named mutex.
+- A manual `turbo off` now survives `fanctl run` starting, and `fanctl turbo restore` while the
+  guard holds the cap leaves turbo off until the guard lets go. `fanctl turbo`, `status` and
+  `run` say who holds it.
+- The tests caught a second bug on the way: `File.Delete` throws when the folder doesn't exist,
+  so a machine that had never capped turbo would have crashed at `fanctl run` start.
+- Checks: 115 tests. Eight planted bugs were caught, the original bug included. On the real
+  laptop: `turbo off` recorded the manual holder; `turbo`, `status` and a dry run reported it;
+  `turbo restore` put back 2/2 and removed the file. A made-up dead run's record was flagged
+  and put back.
+- Noticed on the way: the turbo test's "an earlier run left turbo capped" message came from a
+  stale Debug `fanctl.exe`. `dotnet test` rebuilds Core into the test folder, but not the Cli's
+  copy, so build the solution after changing Core.

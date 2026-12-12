@@ -44,8 +44,8 @@
 - [x] Live test of the turbo cap's real write (2026-12-13): boost 0/0 took effect at once, and
       the clock sat on base (100% `% Processor Performance`) under a full load, against 141% with
       turbo; it restored to 2/2. See the worklog.
-- [ ] Measure how much cooler a sustained all-core load runs with turbo off (`fanctl turbo off`,
-      then a few minutes of load, against the same with turbo on). That's the point of the cap.
+- [x] Measure how much cooler a sustained all-core load runs with turbo off (2026-12-13): 70 °C
+      against 92 °C, CPU fan ~4,100 against ~5,700 rpm, work −32%. See the worklog.
 - [ ] For longevity: under heavy load the CPU sits at 92 °C whatever the fans do, because it
       turns cooling headroom into clock speed. More fan cools the board, the GPU and the battery,
       but not the die. Lowering the die temperature means capping turbo or power (for example the
@@ -77,15 +77,13 @@
         loop, so it should be the one owner of turbo: capped = manual OR the 95 °C guard. The
         guard releasing mustn't switch a manual "off" back on. Show the state in the tooltip,
         decide whether a manual "off" survives a restart, and put turbo back on when the app quits.
-- [ ] **Bug: `fanctl turbo off` while `fanctl run` is running shares one state file between two
-      processes.** If turbo is manually off and the run's guard then fires, the run reads the
-      already-off 0/0 as "the original", overwrites the file's true 2/2, and on release
-      "restores" 0/0 and deletes the file. **Turbo is left off with no record.** That needs
-      95 °C at base clock, so it's unlikely, but it would be silent. Also, starting
-      `fanctl run` puts back a manual `turbo off` (by design), and its constructor can't tell
-      a live run's entry from a dead run's. Fix: entries carry an owner (pid and start time);
-      a cap adopts an existing entry for the scheme instead of re-reading; Save/Restore
-      merge rather than overwrite; only dead owners' entries count as leftovers.
+- [x] **Bug: `fanctl turbo off` while `fanctl run` is running shared one state file** (fixed
+      2026-12-13). The guard could overwrite the true original with a manual 0/0, and leave turbo
+      off with no record. Now each scheme's entry keeps its original once and a list of holders
+      (manual, or a run's pid and start time), the guard adopts an existing entry, the original
+      goes back only when the last holder lets go, a dead run's holds are pruned at the next
+      start, and file changes happen under a named mutex. A manual off now survives
+      `fanctl run` starting.
 - [ ] Step 3: start at logon with highest privileges (a scheduled task), then reapply after
       sleep/resume and AC/battery switches.
 - [ ] Step 4: curve editor in the tray app.

@@ -26,13 +26,22 @@ public sealed class TurboCapTests : IDisposable
         }
     }
 
+    // Two runs (as two fanctl processes would be) and the manual 'fanctl turbo off'.
+    private static readonly TurboHolder RunA = new(TurboHolder.RunKind, 101, 1);
+    private static readonly TurboHolder RunB = new(TurboHolder.RunKind, 202, 2);
+    private static readonly TurboHolder Manual = TurboHolder.Manual;
+
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "FanControllerTests", Guid.NewGuid().ToString("N"));
     private readonly FakePower _power = new();
     private readonly List<string> _log = [];
+    private readonly HashSet<TurboHolder> _dead = [];
 
     private string StatePath => Path.Combine(_dir, "turbo-cap.json");
 
-    private TurboCap NewCap() => new(_power, StatePath, _log.Add);
+    private TurboCap NewCap(TurboHolder? holder = null) =>
+        new(_power, StatePath, holder ?? RunA, h => h.IsManual || !_dead.Contains(h), _log.Add);
+
+    private CappedScheme OnRecord => Assert.Single(TurboCap.ReadState(StatePath));
 
     public void Dispose()
     {
@@ -51,10 +60,11 @@ public sealed class TurboCapTests : IDisposable
     }
 
     [Fact]
-    public void The_originals_are_saved_before_anything_changes()
+    public void The_original_and_its_holder_are_on_record_before_anything_changes()
     {
         NewCap().Cap();
-        Assert.Equal([new TurboCap.SavedScheme(Balanced, 2, 2)], TurboCap.ReadLeftovers(StatePath));
+        Assert.Equal((Balanced, 2u, 2u), (OnRecord.Scheme, OnRecord.Ac, OnRecord.Dc));
+        Assert.Equal([RunA], OnRecord.Holders);
     }
 
     [Fact]
@@ -65,8 +75,7 @@ public sealed class TurboCapTests : IDisposable
         cap.Cap();
         cap.Cap();
         Assert.Single(_power.Activations);
-        Assert.Single(TurboCap.ReadLeftovers(StatePath)); // still the original 2/2, not the 0/0
-        Assert.Equal(2u, TurboCap.ReadLeftovers(StatePath)[0].Ac);
+        Assert.Equal(2u, OnRecord.Ac); // still the original 2/2, not the 0/0
     }
 
     [Fact]
@@ -107,39 +116,131 @@ public sealed class TurboCapTests : IDisposable
     }
 
     [Fact]
-    public void A_crash_while_capped_is_undone_by_the_next_start()
+    public void A_run_that_died_while_capped_is_undone_by_the_next_start()
     {
-        NewCap().Cap(); // ...and the process dies here, never restoring
+        NewCap(RunA).Cap(); // ...and the process dies here, never restoring
+        _dead.Add(RunA);
         Assert.Equal((0u, 0u), _power.Boost[Balanced]);
 
-        TurboCap next = NewCap();
+        TurboCap next = NewCap(RunB);
         Assert.False(next.IsCapped);
         Assert.Equal((2u, 2u), _power.Boost[Balanced]);
         Assert.False(File.Exists(StatePath));
-        Assert.Contains(_log, l => l.Contains("turbo was left capped"));
+        Assert.Contains(_log, l => l.Contains("stopped while capping"));
     }
 
     [Fact]
-    public void RestoreLeftovers_says_whether_there_was_anything()
+    public void A_live_runs_cap_is_not_a_leftover()
     {
-        Assert.False(TurboCap.RestoreLeftovers(_power, StatePath));
-        NewCap().Cap();
-        Assert.True(TurboCap.RestoreLeftovers(_power, StatePath));
-        Assert.Equal((2u, 2u), _power.Boost[Balanced]);
+        NewCap(RunA).Cap();
+        NewCap(RunB); // a second fanctl starting while the first still holds the cap
+        NewCap(Manual).Restore(); // or 'fanctl turbo restore'
+        Assert.Equal((0u, 0u), _power.Boost[Balanced]);
+        Assert.Equal([RunA], OnRecord.Holders);
     }
 
     [Fact]
-    public void A_restore_that_fails_keeps_the_state_file_for_another_try()
+    public void A_state_file_from_before_holders_is_put_back()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(StatePath, """[{"Scheme":"381b4222-f694-41f0-9685-ff5bb260df2e","Ac":2,"Dc":2}]""");
+        _power.Boost[Balanced] = (0, 0);
+        NewCap();
+        Assert.Equal((2u, 2u), _power.Boost[Balanced]);
+        Assert.False(File.Exists(StatePath));
+    }
+
+    // The bug (2026-12-13): a manual 'turbo off', then the guard of a running fanctl fires. The
+    // guard used to read the manual 0/0 as "the original", overwrite the true 2/2 on record, and
+    // on release "restore" 0/0 and delete the file: turbo off for good, with nothing to undo it.
+    [Fact]
+    public void The_guard_firing_after_a_manual_off_keeps_the_true_original_and_leaves_turbo_off()
+    {
+        TurboCap run = NewCap(RunA); // fanctl run, already going
+        NewCap(Manual).Cap(); // 'fanctl turbo off'
+
+        run.Cap(); // the guard fires
+        Assert.Equal(2u, OnRecord.Ac);
+        Assert.Equal([Manual, RunA], OnRecord.Holders);
+
+        run.Restore(); // the guard lets go
+        Assert.Equal((0u, 0u), _power.Boost[Balanced]); // still off by hand
+        Assert.Equal((Balanced, 2u, 2u), (OnRecord.Scheme, OnRecord.Ac, OnRecord.Dc));
+        Assert.Equal([Manual], OnRecord.Holders);
+
+        NewCap(Manual).Restore(); // 'fanctl turbo restore'
+        Assert.Equal((2u, 2u), _power.Boost[Balanced]);
+        Assert.False(File.Exists(StatePath));
+    }
+
+    [Fact]
+    public void A_manual_restore_while_the_guard_holds_leaves_turbo_off_until_the_guard_lets_go()
+    {
+        TurboCap run = NewCap(RunA);
+        run.Cap(); // the guard fires
+        NewCap(Manual).Cap(); // 'fanctl turbo off' on top
+        Assert.Equal(2u, OnRecord.Ac);
+
+        NewCap(Manual).Restore(); // 'fanctl turbo restore': the guard still holds it
+        Assert.Equal((0u, 0u), _power.Boost[Balanced]);
+        Assert.Contains(_log, l => l.Contains("still holds it"));
+
+        run.Restore();
+        Assert.Equal((2u, 2u), _power.Boost[Balanced]);
+        Assert.False(File.Exists(StatePath));
+    }
+
+    [Fact]
+    public void A_manual_off_survives_runs_starting_and_stopping()
+    {
+        NewCap(Manual).Cap();
+        TurboCap run = NewCap(RunA);
+        run.Cap();
+        run.Restore();
+        _dead.Add(RunA);
+        NewCap(RunB);
+        Assert.Equal((0u, 0u), _power.Boost[Balanced]);
+        Assert.Equal([Manual], OnRecord.Holders);
+        Assert.True(NewCap(Manual).IsCapped); // a later 'fanctl turbo restore' knows it's holding
+    }
+
+    [Fact]
+    public void A_restore_that_fails_keeps_the_record_for_another_try()
     {
         TurboCap cap = NewCap();
         cap.Cap();
         _power.FailWritesFor = Balanced;
         cap.Restore();
         Assert.True(cap.IsCapped);
-        Assert.Single(TurboCap.ReadLeftovers(StatePath));
+        Assert.Equal([RunA], OnRecord.Holders);
 
         _power.FailWritesFor = null;
-        Assert.True(TurboCap.RestoreLeftovers(_power, StatePath));
+        cap.Restore();
         Assert.Equal((2u, 2u), _power.Boost[Balanced]);
+        Assert.False(File.Exists(StatePath));
+    }
+
+    [Fact]
+    public void A_failed_restore_by_a_run_that_then_dies_is_retried_by_the_next_start()
+    {
+        TurboCap cap = NewCap(RunA);
+        cap.Cap();
+        _power.FailWritesFor = Balanced;
+        cap.Restore();
+        _dead.Add(RunA);
+
+        _power.FailWritesFor = null;
+        NewCap(Manual); // 'fanctl turbo restore', or any fanctl starting
+        Assert.Equal((2u, 2u), _power.Boost[Balanced]);
+        Assert.False(File.Exists(StatePath));
+    }
+
+    [Fact]
+    public void The_current_process_counts_as_alive_and_a_made_up_one_does_not()
+    {
+        Assert.True(TurboHolder.IsAlive(TurboHolder.CurrentRun()));
+        Assert.True(TurboHolder.IsAlive(TurboHolder.Manual));
+        TurboHolder me = TurboHolder.CurrentRun();
+        Assert.False(TurboHolder.IsAlive(me with { StartedUtcTicks = me.StartedUtcTicks - TimeSpan.TicksPerHour })); // pid reused
     }
 }

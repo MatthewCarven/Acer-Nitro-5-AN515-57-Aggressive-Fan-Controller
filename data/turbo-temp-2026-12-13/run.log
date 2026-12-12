@@ -1,0 +1,19 @@
+turbo on (boost mode 2 on AC, 2 on battery)
+00:14:59 cool-down before A1: 5 s, CPU 62 C
+00:14:59 A1-turbo-on: load starting (180 s)
+00:18:07 A1-turbo-on: done, bench exit 0
+00:18:12 cool-down before B: 5 s, CPU 64 C
+turbo capped on power scheme 381b4222-f694-41f0-9685-ff5bb260df2e (boost mode was 2 on AC, 2 on battery)
+turbo OFF (boost mode 0 on AC, 0 on battery)
+turbo stays off until 'fanctl turbo restore', or until 'fanctl run' starts.
+00:18:13 B-turbo-off: load starting (180 s)
+00:21:22 B-turbo-off: done, bench exit 0
+an earlier run left turbo capped; putting it back
+turbo restored on power scheme 381b4222-f694-41f0-9685-ff5bb260df2e (boost mode 2 on AC, 2 on battery)
+turbo on (boost mode 2 on AC, 2 on battery)
+00:21:27 cool-down before A2: 5 s, CPU 63 C
+00:21:27 A2-turbo-on: load starting (180 s)
+00:24:35 A2-turbo-on: done, bench exit 0
+nothing to restore: no run left turbo capped.
+turbo on (boost mode 2 on AC, 2 on battery)
+turbo on (boost mode 2 on AC, 2 on battery)

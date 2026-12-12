@@ -14,7 +14,8 @@ fanctl auto                         hand both fans back to the firmware
 fanctl max                          both fans to maximum
 fanctl run [--config <file>] [--dry-run] [--seconds <n>]
                                     follow the fan curves until Ctrl+C, then auto
-fanctl turbo [off|restore]          show whether turbo is on; switch it off by hand; put it back
+fanctl turbo [off|restore]          show whether turbo is on and what holds it off; switch it
+                                    off by hand (it stays off until restore); put it back
 fanctl config                       print the default config, with comments
 ```
 
@@ -47,10 +48,17 @@ The exe ends up in `src/FanController.Cli/bin/Debug/net10.0-windows/fanctl.exe`.
 - **Heat guard (turbo cap).** If the smoothed CPU temperature stays at or above 95 °C for 3 s,
   both fans go to 100% and turbo boost goes off through the power plan's (hidden) processor
   performance boost mode, so the CPU runs at its 2.5 GHz base clock. Turbo comes back after
-  30 s below 85 °C, and always when fanctl stops. The original setting is saved to
-  `%ProgramData%\FanController\turbo-cap.json` before anything changes, so if fanctl dies
-  while capped, the next `fanctl run`, or `fanctl turbo restore`, puts it back. The CPU
-  normally holds itself at 92 °C, so this is a safety net. It's configured in `turboCap`.
+  30 s below 85 °C, and always when fanctl stops. The CPU normally holds itself at 92 °C, so
+  this is a safety net. It's configured in `turboCap`.
+- **Turbo off by hand.** `fanctl turbo off` switches turbo off until `fanctl turbo restore`,
+  across `fanctl run`s and their guard. Measured on this laptop under a sustained all-core
+  load: the CPU runs at **70 °C instead of 92 °C**, with the CPU fan at about 4,100 rpm
+  instead of 5,700, for about 30% less work done.
+- **Turbo state file.** `%ProgramData%\FanController\turbo-cap.json` records, per power
+  scheme, the original boost mode (written before anything changes) and who holds turbo off:
+  by hand, and/or a running fanctl's guard. The original goes back only when the last holder
+  lets go. If a fanctl dies while capping, the next `fanctl run` or `fanctl turbo restore`
+  puts it back.
 - **Interference.** If something else changes the fans (NitroSense's service, say), the next
   tick notices, says so, and sets them again.
 
