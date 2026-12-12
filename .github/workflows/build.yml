@@ -1,0 +1,74 @@
+# Builds and tests every push and pull request, and keeps the two exes as a run artifact.
+# A version tag (git tag v0.1.0 && git push origin v0.1.0) also makes a GitHub Release with them,
+# which anyone can download without an account or a .NET install.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write # to create the release, on a tag
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          # A tag v1.2.3 makes 1.2.3; anything else is 0.0.0-ci.<run number>.
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $prefix = $env:GITHUB_REF_NAME.TrimStart('v'); $suffix = ''
+          } else {
+            $prefix = '0.0.0'; $suffix = "ci.$env:GITHUB_RUN_NUMBER"
+          }
+          "prefix=$prefix" >> $env:GITHUB_OUTPUT
+          "suffix=$suffix" >> $env:GITHUB_OUTPUT
+          "name=$(if ($suffix) { "$prefix-$suffix" } else { $prefix })" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test FanController.slnx -c Release
+
+      - name: Publish single-file exes
+        shell: pwsh
+        run: |
+          # Self-contained single files: .NET is inside, so there's nothing else to install.
+          foreach ($p in 'FanController.Cli', 'FanController.Tray') {
+            dotnet publish "src/$p/$p.csproj" -c Release -r win-x64 --self-contained -o dist `
+              "-p:VersionPrefix=${{ steps.version.outputs.prefix }}" "-p:VersionSuffix=${{ steps.version.outputs.suffix }}" `
+              -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+              -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Get-FileHash dist/*.exe -Algorithm SHA256 |
+            ForEach-Object { "{0}  {1}" -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf) } |
+            Set-Content dist/SHA256SUMS.txt
+          Get-ChildItem dist | Format-Table Name, Length
+          Get-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fan-controller-${{ steps.version.outputs.name }}
+          path: dist/
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME dist/fantray.exe dist/fanctl.exe dist/SHA256SUMS.txt `
+            --title "Fan Controller $env:GITHUB_REF_NAME" --notes-file .github/release-notes.md

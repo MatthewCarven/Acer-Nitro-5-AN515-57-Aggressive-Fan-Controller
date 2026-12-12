@@ -525,3 +525,22 @@ Matthew: "let's start on the tray app". `src/FanController.Tray` builds `fantray
   beside Matthew's fanctl: the loop ran, its would-set lines followed his curve, and the
   status line reached the log.
 - **Not yet:** a real run. It needs fanctl stopped, and fanctl republished with the lock.
+
+## 2026-12-13 — A GitHub build, so nobody has to compile
+
+Matthew: "people cannot compile stuff for themselves". `.github/workflows/build.yml` runs on
+`windows-latest` with .NET 10 for every push to main, every pull request and every `v*`
+tag. It runs the tests and publishes both apps as **self-contained single files**
+(compressed, native libraries included), plus `SHA256SUMS.txt`. The files are kept as a run
+artifact; on a tag it runs `gh release create` with them and `.github/release-notes.md`.
+Versions: a tag `v1.2.3` gives 1.2.3, anything else 0.0.0-ci.<run>.
+
+- **Why single files:** a self-contained folder was 279 files (118 MB, a 49 MB zip), with
+  `fantray.exe` lost among runtime DLLs. Single files: `fantray.exe` 49.4 MB, `fanctl.exe`
+  36.1 MB, nothing to install. Both were checked locally: the single-file `fanctl status` and
+  `turbo` read the real sensors, and a single-file `fantray --dry-run` started, found its
+  (absent) `fan.config` beside the exe, and logged a status line.
+- **Action versions** (checked with `gh api .../releases/latest`): checkout v7, setup-dotnet v6,
+  upload-artifact v7.
+- **Unsigned:** SmartScreen will warn, and the release notes say how to get past it. Signing
+  costs money (TODO).

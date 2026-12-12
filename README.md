@@ -1,9 +1,26 @@
 # Fan Controller
 
+[![build](https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller/actions/workflows/build.yml/badge.svg)](https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller/actions/workflows/build.yml)
+
 Fan curves for the Acer Nitro AN515-57. It talks to the same firmware interface NitroSense
 uses (`root\WMI`, class `AcerGamingFunction`), so it doesn't need NitroSense, a driver,
 or writes to the embedded controller (EC).
 How that interface was decoded is in [WORKLOG.md](WORKLOG.md).
+
+## Download
+
+Get `fantray.exe` (the tray app) and/or `fanctl.exe` (the command line) from the
+[latest release](https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller/releases/latest). Each is one file with .NET built in, so there's
+nothing to install. Put `fantray.exe` in a folder of its own and run it. Windows SmartScreen
+will probably warn about an unrecognised app, because the exes aren't code-signed: click
+**More info**, then **Run anyway**.
+
+It's made for the Acer Nitro 5 AN515-57. Other Acer Nitro and Predator models may have the
+same firmware interface, but none are tested. On one, run `fanctl status` and then
+`fantray --dry-run` (which writes nothing) first.
+
+Every push to `main` is built and tested by GitHub Actions. A version tag (`v0.1.0`)
+publishes a release.
 
 ## fanctl
 

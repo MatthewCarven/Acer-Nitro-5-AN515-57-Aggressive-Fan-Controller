@@ -95,6 +95,13 @@
       goes back only when the last holder lets go, a dead run's holds are pruned at the next
       start, and file changes happen under a named mutex. A manual off now survives
       `fanctl run` starting.
+- [x] GitHub build (Matthew, 2026-12-13: "people cannot compile stuff for themselves"):
+      `.github/workflows/build.yml` tests every push and publishes self-contained single-file
+      `fantray.exe` (~49 MB) and `fanctl.exe` (~36 MB), plus SHA256SUMS. A `v*` tag makes a
+      Release with them, and the notes come from `.github/release-notes.md`.
+  - [ ] First release: tag `v0.1.0` (Matthew's call).
+  - [ ] Code signing, so SmartScreen stops warning (costs money: a certificate or Azure
+        Trusted Signing). Until then the notes explain "More info → Run anyway".
 - [ ] Step 3: start at logon with highest privileges (a scheduled task), then reapply after
       sleep/resume and AC/battery switches.
 - [ ] Step 4: curve editor in the tray app.
