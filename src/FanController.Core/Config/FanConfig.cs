@@ -9,16 +9,24 @@ public sealed class FanConfig
 {
     public const string DefaultJson = """
         {
-          // How often to read the sensors and update the fans.
-          "intervalMs": 1000,
+          // These defaults are Matthew's own tuning (2026-12-12), which on real use was
+          // "faster on the up, quicker on the down, overall temperature variance lower".
 
-          // Each reading is first replaced by the median of the last this-many readings, which
-          // throws away spikes shorter than half of it. Starting fanctl spikes the CPU to
-          // 85 °C for about 2 s. The fans are left alone until the first window has filled.
+          // How often to read the sensors and update the fans.
+          "intervalMs": 500,
+
+          // Readings in the first this-many ms are checked but not used. Starting fanctl
+          // heats the CPU sensor itself (85 °C raw for about 2 s).
+          "startupIgnoreMs": 3000,
+
+          // Each reading is first replaced by the median of the last this-many readings,
+          // which throws away spikes shorter than half of the window (2.5 s at 500 ms). The
+          // fans are left alone until the first window has filled.
           "medianWindow": 5,
 
           // Smoothing, 0-1: the weight each new median gets. The CPU sensor jumps 10 °C or
-          // more from one second to the next, so keep this low; 0.3 settles in about 5 s.
+          // more from one second to the next, so keep this low; at 500 ms, 0.3 settles
+          // in about 2.5 s.
           "smoothing": 0.3,
 
           // A fan slows down only once the temperature is this far below the point that set
@@ -34,8 +42,10 @@ public sealed class FanConfig
           // fan with nothing asked of it goes back to the firmware's own auto curve.
           // A custom percent counts from auto's current speed (0%) up to the fan's maximum
           // (100%), so no curve can run a fan slower than Acer's auto (WORKLOG, 2026-12-12).
+          // Matthew's CPU curve climbs gently from 40 °C, rather than sitting on auto and
+          // then jumping at 80.
           "cpuFan": [
-            { "sensor": "cpu", "curve": [[80, 40], [86, 70], [90, 100]] }
+            { "sensor": "cpu", "curve": [[40, 0], [50, 10], [60, 30], [70, 40], [77, 50], [86, 70], [90, 100]] }
           ],
           "gpuFan": [
             { "sensor": "gpu", "curve": [[70, 40], [78, 70], [84, 100]] },
@@ -54,7 +64,12 @@ public sealed class FanConfig
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
-    public int IntervalMs { get; set; } = 1000;
+    public int IntervalMs { get; set; } = 500;
+
+    public int StartupIgnoreMs { get; set; } = 3000;
+
+    /// <summary>How many ticks <see cref="StartupIgnoreMs"/> covers at <see cref="IntervalMs"/>.</summary>
+    public int StartupIgnoreTicks => (StartupIgnoreMs + IntervalMs - 1) / IntervalMs;
 
     public int MedianWindow { get; set; } = 5;
 
@@ -117,6 +132,8 @@ public sealed class FanConfig
         {
             if (IntervalMs is < 250 or > 10_000)
                 throw new ArgumentException($"intervalMs must be 250-10000, not {IntervalMs}.");
+            if (StartupIgnoreMs is < 0 or > 10_000)
+                throw new ArgumentException($"startupIgnoreMs must be 0-10000, not {StartupIgnoreMs}.");
             if (MedianWindow is < 1 or > 15)
                 throw new ArgumentException($"medianWindow must be 1-15, not {MedianWindow}.");
             if (Smoothing is <= 0 or > 1)

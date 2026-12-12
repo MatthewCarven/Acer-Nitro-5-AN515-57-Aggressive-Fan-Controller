@@ -340,3 +340,38 @@ in the day. It doesn't affect the idle-test conclusion, since auto and custom we
 seconds apart under the same conditions. It does mean absolute temperatures and RPMs can't be
 compared across today's tests. Future auto-against-fanctl comparisons should keep the room fan
 the same for the whole run, and note whether it's on.
+
+## 2026-12-12 (evening) — Matthew's own tuning becomes the default
+
+Matthew ran `publish/fanctl.exe run --config .\fan.config` from 08:34 into the night, with his
+own `publish/fan.config`: `intervalMs` 500, `medianWindow` 5, `smoothing` 0.3, and the CPU curve
+`[[40,0],[50,10],[60,30],[70,40],[77,50],[86,70],[90,100]]`, with the GPU rules unchanged. His
+verdict: **"faster on the up, quicker on the down, overall temperature variance lower."** His
+screenshot at 23:28 shows the CPU fan easing from 49% to 36% as the CPU cooled from 76 to 62 °C
+over about 6 s, with no jumps.
+
+A false alarm on my side first. A CPU fan at "Custom 37%" with the GPU fan on auto looked
+foreign to my curves. fanctl's `TotalProcessorTime` didn't move in 4 s, or in 15 s, and I
+called it frozen. It wasn't: Windows' per-process CPU time doesn't register a process doing
+this little (the WMI work is done inside WmiPrvSE). The screenshot showed it alive. The
+WMI-Activity log's 33 entries for NitroSense's `PSSvc` in 3 minutes were **event 5858, errors**:
+`SELECT * FROM AcerGamingFunction` failing with ResultCode 0x8004…, not writes to the fans.
+The 37% came from Matthew's curve at about 62 °C.
+
+Changes:
+- **Defaults are now Matthew's tuning.** That's 500 ms, median 5, smoothing 0.3 and his CPU
+  curve; the GPU rules are unchanged.
+- **`startupIgnoreMs`, 3000 by default.** For the first ticks, readings are checked but not
+  used; a broken sensor still fails safe straight away. At 500 ms a window of 5 fills in 2.5 s,
+  while fanctl's own startup spike lasts about 2.5 s (the dry run read 75 °C raw at the start,
+  and 62 °C 2.5 s later), so without this the fans could rev briefly at every start.
+- **Console output can't stall the loop.** Lines go through a thread of their own with a
+  1,000-line cap (extra lines are dropped and counted), and QuickEdit is turned off while
+  `run` is going. In a classic console window, a click that starts a selection pauses
+  every write; Windows Terminal, which Matthew uses, doesn't.
+
+Checks: 83 tests pass, and two new planted bugs were caught (the startup ignore skipped, and
+its ms → ticks conversion rounding down). A 10 s dry run alongside Matthew's running fanctl
+ignored the first 6 readings, filled the window, and settled on 32% at 62 °C: his curve,
+and what his live fanctl had set. No live load test: these defaults are what he's used
+all day, and one would mean stopping his running fanctl.

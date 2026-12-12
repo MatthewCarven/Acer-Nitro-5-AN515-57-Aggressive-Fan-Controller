@@ -129,6 +129,11 @@ internal static class Program
             seconds = n;
         }
 
+        // Output can't stall the loop: QuickEdit off, and lines written from a thread of their own.
+        using IDisposable? quickEdit = QuickEdit.Disable();
+        using var output = new ConsoleOutput();
+        s_output = output;
+
         using AcerGamingWmi wmi = AcerGamingWmi.Open();
         IFanHardware hardware = dryRun ? new DryRunFanHardware(wmi, Log) : wmi;
 
@@ -141,7 +146,8 @@ internal static class Program
         }
         using NvmlGpuTemperature? gpuScope = gpu;
 
-        var loop = new FanControlLoop(hardware, gpu, config.BuildPolicy(Fan.Cpu), config.BuildPolicy(Fan.Gpu), config.Smoothing, config.MedianWindow, Log);
+        var loop = new FanControlLoop(hardware, gpu, config.BuildPolicy(Fan.Cpu), config.BuildPolicy(Fan.Gpu),
+            config.Smoothing, config.MedianWindow, config.StartupIgnoreTicks, Log);
 
         // Every way out hands the fans back to the firmware: Ctrl+C ends the loop and the
         // finally block runs; closing the window, logoff and shutdown arrive as signals.
@@ -162,7 +168,7 @@ internal static class Program
         {
             while (!stop.IsCancellationRequested)
             {
-                Console.WriteLine(Format(loop.Tick()));
+                output.WriteLine(Format(loop.Tick()));
                 stop.Token.WaitHandle.WaitOne(config.IntervalMs);
             }
         }
@@ -197,7 +203,17 @@ internal static class Program
         _ => mode.ToString().ToLowerInvariant(),
     };
 
-    private static void Log(string message) => Console.WriteLine($"{DateTime.Now:HH:mm:ss}  >> {message}");
+    // Set while 'run' is going, so its log lines can't stall the loop either.
+    private static ConsoleOutput? s_output;
+
+    private static void Log(string message)
+    {
+        string line = $"{DateTime.Now:HH:mm:ss}  >> {message}";
+        if (s_output is { } output)
+            output.WriteLine(line);
+        else
+            Console.WriteLine(line);
+    }
 
     private static string? OptionValue(string[] args, string name)
     {

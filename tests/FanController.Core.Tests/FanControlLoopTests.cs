@@ -52,11 +52,41 @@ public class FanControlLoopTests
     public FanControlLoopTests() => _loop = Loop(medianWindow: 1);
 
     // Smoothing 1 and a window of 1: no filtering, so each tick sees the reading as it is.
-    private FanControlLoop Loop(int medianWindow)
+    private FanControlLoop Loop(int medianWindow, int startupIgnoreTicks = 0)
     {
         var cpuFan = new FanPolicy(Fan.Cpu, [new FanRule(Sensor.Cpu, new FanCurve([new(80, 40), new(90, 100)]))], 4);
         var gpuFan = new FanPolicy(Fan.Gpu, [new FanRule(Sensor.Gpu, new FanCurve([new(70, 40), new(80, 100)]))], 4);
-        return new FanControlLoop(_hardware, _gpu, cpuFan, gpuFan, smoothing: 1, medianWindow: medianWindow, log: _log.Add);
+        return new FanControlLoop(_hardware, _gpu, cpuFan, gpuFan, smoothing: 1, medianWindow: medianWindow,
+            startupIgnoreTicks: startupIgnoreTicks, log: _log.Add);
+    }
+
+    [Fact]
+    public void Ignores_the_startup_spike_entirely()
+    {
+        // fanctl's own start: 85, 85, 79, then back to normal. With 3 ticks ignored and a
+        // window of 3, the spike never enters the filter at all.
+        FanControlLoop loop = Loop(medianWindow: 3, startupIgnoreTicks: 3);
+        var results = new List<TickResult>();
+        foreach (int celsius in new[] { 85, 85, 79, 66, 65, 66 })
+        {
+            _hardware.CpuTemperature = celsius;
+            results.Add(loop.Tick());
+        }
+        Assert.All(results.Take(5), r => Assert.True(r.WarmingUp)); // 3 ignored + 2 filling the window
+        Assert.False(results[5].WarmingUp);
+        Assert.Equal(66, results[5].Temperatures[Sensor.Cpu]);
+        Assert.Empty(_hardware.Writes);
+    }
+
+    [Fact]
+    public void A_broken_sensor_fails_safe_even_during_the_startup_ignore()
+    {
+        FanControlLoop loop = Loop(medianWindow: 1, startupIgnoreTicks: 5);
+        _hardware.Modes = (FanMode.Custom, FanMode.Custom); // left behind by something else
+        _hardware.CpuTemperature = 0;
+        TickResult result = loop.Tick();
+        Assert.Contains("implausible", result.Error);
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
     }
 
     [Fact]

@@ -52,9 +52,12 @@
 - [x] Custom floor settled (2026-12-12): custom % counts from auto's current speed (0%) up to max
       (100%). Custom can never be quieter than auto, or cool less than it. The bottom of the
       back-off is auto's. See the worklog.
-- [ ] Quicker on the gas: poll every 500 ms, take the median of 3, use lighter smoothing (aim to
-      decide in ~1-1.5 s, not ~4-5 s). Since custom 0% = auto, the curves can also start lower
-      (around 65-70 °C) without ever being quieter than stock. Then check at idle that the CPU's one-second spikes don't
+- [x] Quicker on the gas (2026-12-12): Matthew's own `fan.config` (500 ms, his curve from 40 °C)
+      did it in real use; it's the default now, with a 3 s startup ignore. Not yet measured
+      against auto under a scripted load, if a number is ever wanted.
+- [ ] NitroSense's `PSSvc` logs WMI event 5858 errors (its `SELECT * FROM AcerGamingFunction`
+      fails) about every 5 s. Check whether that also happens without fanctl running. If fanctl
+      causes it, NitroSense's readouts may be stale while fanctl runs. Then check at idle that the CPU's one-second spikes don't
       make the fans blip; if they do, consider CPU utilisation as a second signal.
 - [ ] Repeat the comparison with a GPU-heavy load (a game or a GPU benchmark). The GPU rules
       haven't been exercised under real GPU heat yet.

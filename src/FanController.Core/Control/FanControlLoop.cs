@@ -42,9 +42,15 @@ public sealed class FanControlLoop
     private readonly Dictionary<Fan, int> _lastSetSpeed = [];
     private readonly Lock _sync = new();
     private (FanMode Cpu, FanMode Gpu)? _lastSetModes;
+    private readonly int _startupIgnoreTicks;
+    private int _ignoredTicks;
     private bool _inFailSafe;
     private bool _released;
 
+    /// <param name="startupIgnoreTicks">
+    /// Ticks at the start whose readings are checked but not used: fanctl's own start heats the
+    /// CPU sensor (85 °C raw for about 2 s, against 69 just before).
+    /// </param>
     public FanControlLoop(
         IFanHardware hardware,
         IGpuTemperature? gpu,
@@ -52,15 +58,18 @@ public sealed class FanControlLoop
         FanPolicy gpuFan,
         double smoothing,
         int medianWindow = 1,
+        int startupIgnoreTicks = 0,
         Action<string>? log = null)
     {
         if (cpuFan.Fan != Fan.Cpu || gpuFan.Fan != Fan.Gpu)
             throw new ArgumentException("the policies are for the wrong fans.");
+        ArgumentOutOfRangeException.ThrowIfNegative(startupIgnoreTicks);
         _hardware = hardware;
         _gpu = gpu;
         _cpuFan = cpuFan;
         _gpuFan = gpuFan;
         _filters = Enum.GetValues<Sensor>().ToDictionary(s => s, _ => new TemperatureFilter(smoothing, medianWindow));
+        _startupIgnoreTicks = startupIgnoreTicks;
         _log = log ?? (_ => { });
     }
 
@@ -76,6 +85,15 @@ public sealed class FanControlLoop
             Dictionary<Sensor, double>? temperatures;
             try
             {
+                if (_ignoredTicks < _startupIgnoreTicks)
+                {
+                    // Still read and check the sensor, so a broken one fails safe from the start.
+                    cpuRaw = _hardware.ReadCpuTemperature();
+                    if (!Plausible(cpuRaw))
+                        throw new FanHardwareException($"implausible CPU temperature, {cpuRaw} °C");
+                    _ignoredTicks++;
+                    return new TickResult(now, cpuRaw, NoTemperatures, null, null, null, null, null, WarmingUp: true);
+                }
                 temperatures = ReadTemperatures(out cpuRaw);
             }
             catch (Exception ex)

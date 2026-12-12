@@ -9,13 +9,30 @@ public class FanConfigTests
     public void The_default_config_parses_and_builds()
     {
         FanConfig config = FanConfig.Default;
-        Assert.Equal(1000, config.IntervalMs);
+        Assert.Equal(500, config.IntervalMs);
         Assert.Equal(5, config.MedianWindow);
+        Assert.Equal(6, config.StartupIgnoreTicks); // 3000 ms at 500 ms
         FanPolicy cpu = config.BuildPolicy(Fan.Cpu);
         FanPolicy gpu = config.BuildPolicy(Fan.Gpu);
         Assert.Single(cpu.Rules);
         Assert.Equal([Sensor.Gpu, Sensor.Cpu], gpu.Rules.Select(r => r.Sensor));
-        Assert.Null(cpu.Rules[0].Curve.Evaluate(79)); // idle is left to auto
+        // Matthew's curve: auto below 40 °C, then a gentle climb to 100% at 90.
+        FanCurve curve = cpu.Rules[0].Curve;
+        Assert.Null(curve.Evaluate(39));
+        Assert.Equal(0, curve.Evaluate(40));
+        Assert.Equal(35, curve.Evaluate(65));
+        Assert.Equal(100, curve.Evaluate(90));
+    }
+
+    [Theory]
+    [InlineData(500, 3000, 6)]
+    [InlineData(1000, 3000, 3)]
+    [InlineData(700, 3000, 5)] // rounds up: never fewer ms ignored than asked
+    [InlineData(500, 0, 0)]
+    public void Startup_ignore_converts_to_ticks(int intervalMs, int ignoreMs, int ticks)
+    {
+        var config = new FanConfig { IntervalMs = intervalMs, StartupIgnoreMs = ignoreMs };
+        Assert.Equal(ticks, config.StartupIgnoreTicks);
     }
 
     [Fact]
@@ -33,7 +50,8 @@ public class FanConfigTests
     [InlineData("""{ "cpuFan": [{ "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40, 3]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "cpuFan": [], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
-    [InlineData("""{ "medianWindow": 0, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
+    [InlineData("""{ "startupIgnoreMs": -1, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
+    [InlineData("""{ "medianWindow": 0,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "smoothing": 0,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     public void Typos_and_bad_values_are_refused(string json) =>
         Assert.Throws<FormatException>(() => FanConfig.Parse(json));
