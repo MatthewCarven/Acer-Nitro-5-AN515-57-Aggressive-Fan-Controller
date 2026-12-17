@@ -101,10 +101,10 @@
       Release with them, and the notes come from `.github/release-notes.md`.
   - [x] First release: `v0.1.0` (Matthew approved, 2026-12-13); downloads checked anonymously.
   - [x] `v0.2.0` (Matthew, 2026-12-17): start with Windows. Downloads checked anonymously.
-  - [ ] The built-in GPU curves are older than Matthew's `publish/fan.config`, which he changed
-        on 2026-12-13 01:35 (GPU fan 20% at 55 °C to 100% at 75 °C; its CPU rule from 65 °C).
-        The CPU curve and every setting match. A release ships no `fan.config`, so anyone
-        downloading gets the older, gentler GPU curves. Make his the default? (His call.)
+  - [x] The built-in GPU curves were older than Matthew's `publish/fan.config`, which he changed
+        on 2026-12-13 01:35. Made his the defaults (Matthew: "Yes, publish v0.2.1"): the GPU fan
+        leaves auto at 50 °C and reaches 100% at 75 °C, and its CPU rule starts at 65 °C.
+  - [x] `v0.2.1` (Matthew, 2026-12-17): those curves. Downloads checked anonymously.
   - [ ] Code signing, so SmartScreen stops warning (costs money: a certificate or Azure
         Trusted Signing). Until then the notes explain "More info → Run anyway".
 - [x] Step 3, start at logon (Matthew, 2026-12-17: "start with windows please"): the logon

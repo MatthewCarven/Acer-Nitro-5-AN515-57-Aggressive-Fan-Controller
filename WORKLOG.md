@@ -620,3 +620,17 @@ His own fantray reads his file (it sits beside the exe), so his laptop runs his 
 showed the GPU fan at 12% with the GPU at 52 °C, which the default curves wouldn't do. His
 file has no `startupIgnoreMs` or `turboCap`, and both fall back to the defaults (3000 ms; the
 guard on at 95 °C).
+
+## 2026-12-17 — v0.2.1: Matthew's GPU curves are the defaults
+
+Matthew: "Yes, publish v0.2.1". The built-in GPU rules are now the ones from his
+`publish/fan.config`: the GPU sensor `[[50,0],[55,20],[60,60],[65,70],[70,85],[75,100]]` and
+the CPU rule on the GPU fan `[[65,30],[88,90]]`. All three default curves now match his file,
+compared with whitespace removed. `The_default_config_parses_and_builds` now pins both GPU
+curves. With the old GPU curve planted back it fails (152 of 153 pass); restored, 153 pass.
+
+Commit `8005f09`; main's build passed, then tag `v0.2.1` and the release run (50039158878,
+1 m 22 s). Downloaded without signing in: both checksums match, both exes report
+`0.2.1+8005f09`, the downloaded `fanctl config` prints the new curves, and `fanctl status` read
+the laptop (CPU 60 °C, GPU 50 °C, GPU fan 8%, from Matthew's running fantray).
+https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller/releases/tag/v0.2.1
