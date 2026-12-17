@@ -599,3 +599,24 @@ case-sensitive path compare. On the laptop: `fanctl startup` (query, no task) �
 priority 4, PT0S, battery flags false, "At logon time" for ID10TERROR-LAPT\Admin. Then
 `Start-ScheduledTask`: fantray started from svchost (the Schedule service), in session 1,
 AboveNormal, and drove the fans (firmware: CPU fan 12% custom).
+
+## 2026-12-17 — v0.2.0 released
+
+Matthew: "Publish v0.2.0". Tagged `v0.2.0` on `b2e8e3c` once main's build had passed; the
+release run (50036962750) took 1 m 57 s. Checked the same way as v0.1.0: downloaded
+`fantray.exe`, `fanctl.exe` and `SHA256SUMS.txt` without signing in, both checksums match,
+both report version `0.2.0+b2e8e3c`, and the downloaded `fanctl status` read the laptop.
+https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller/releases/tag/v0.2.0
+
+Matthew asked whether his latest `fan.config` is included. It isn't: a release ships no
+config, and fantray uses the built-in defaults until someone picks "Open config". Those
+defaults are his 2026-12-12 tuning, and the CPU curve and every setting still match his
+`publish/fan.config`. But he changed the GPU rules on 2026-12-13 at 01:35, after they were
+copied:
+- GPU sensor: his `[[50,0],[55,20],[60,60],[65,70],[70,85],[75,100]]` against the default
+  `[[70,40],[78,70],[84,100]]`.
+- The CPU rule on the GPU fan: his `[[65,30],[88,90]]` against `[[85,40],[90,80]]`.
+His own fantray reads his file (it sits beside the exe), so his laptop runs his curves. It
+showed the GPU fan at 12% with the GPU at 52 °C, which the default curves wouldn't do. His
+file has no `startupIgnoreMs` or `turboCap`, and both fall back to the defaults (3000 ms; the
+guard on at 95 °C).
