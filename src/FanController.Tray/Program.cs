@@ -6,6 +6,7 @@ namespace FanController.Tray;
 /// fantray: fanctl's control loop behind a notification-area icon.
 /// usage: fantray [--config &lt;file&gt;] [--dry-run]
 /// The config defaults to fan.config beside fantray.exe (the built-in defaults if there's none).
+/// "Start with Windows" in its menu (or 'fanctl startup on') makes it start at every sign-in.
 /// --dry-run reads the sensors and shows everything, but writes nothing, so it can sit beside a
 /// running 'fanctl run'.
 /// </summary>
@@ -18,7 +19,10 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
         bool dryRun = args.Contains("--dry-run");
-        string configPath = Path.GetFullPath(OptionValue(args, "--config") ?? Path.Combine(AppContext.BaseDirectory, "fan.config"));
+        string? givenConfig = OptionValue(args, "--config");
+        string configPath = Path.GetFullPath(givenConfig ?? Path.Combine(AppContext.BaseDirectory, "fan.config"));
+        // A start with Windows runs the same setup: the same config, if one was named.
+        string[] startupArgs = givenConfig is null ? [] : ["--config", configPath];
         string stateDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FanController");
         var log = new FileLog(Path.Combine(stateDir, dryRun ? "fantray-dry-run.log" : "fantray.log"));
 
@@ -36,10 +40,22 @@ internal static class Program
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => log.Write($"unexpected: {e.Exception}");
 
+        // Above normal, so a full all-core load can't starve the fan loop. It sleeps nearly all
+        // the time, so it costs the load nothing.
+        try
+        {
+            using var me = System.Diagnostics.Process.GetCurrentProcess();
+            me.PriorityClass = System.Diagnostics.ProcessPriorityClass.AboveNormal;
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            log.Write($"couldn't raise the priority: {ex.Message}");
+        }
+
         TrayContext context;
         try
         {
-            context = new TrayContext(configPath, dryRun, log);
+            context = new TrayContext(configPath, dryRun, log, startupArgs);
         }
         catch (Exception ex)
         {

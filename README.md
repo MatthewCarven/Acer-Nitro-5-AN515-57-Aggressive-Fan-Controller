@@ -33,6 +33,7 @@ fanctl run [--config <file>] [--dry-run] [--seconds <n>]
                                     follow the fan curves until Ctrl+C, then auto
 fanctl turbo [off|restore]          show whether turbo is on and what holds it off; switch it
                                     off by hand (it stays off until restore); put it back
+fanctl startup [on|off]             whether fantray (beside fanctl.exe) starts with Windows
 fanctl config                       print the default config, with comments
 ```
 
@@ -63,6 +64,11 @@ Hover for the mode, temperatures, fans and turbo. Right-click for:
   the 95 °C guard still applies.
 - **Turbo boost.** Untick it to switch turbo off by hand (the same hold as
   `fanctl turbo off`, so it lasts across restarts until you tick it again).
+- **Start with Windows.** Tick it and fantray starts at every sign-in, with administrator rights
+  and no UAC prompt. That's a Task Scheduler logon task, `\FanController\fantray`, with no time
+  limit, run on battery too, at normal priority. Untick it to remove the task. If you move
+  `fantray.exe`, tick it again from the new place. `fanctl startup on|off` does the same from
+  a terminal.
 - **Open config, Reload config, Open log.** The config is `fan.config` beside `fantray.exe`
   (or `--config <file>`); the log is `%ProgramData%\FanController\fantray.log`.
 - **Exit.** The fans go back to auto, and the guard lets go of turbo; logging off and

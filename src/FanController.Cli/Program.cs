@@ -6,6 +6,7 @@ using FanController.Config;
 using FanController.Control;
 using FanController.Hardware;
 using FanController.Power;
+using FanController.Startup;
 
 namespace FanController.Cli;
 
@@ -28,6 +29,8 @@ internal static class Program
                                               off switches it off by hand, and it stays off
                                               (across runs) until restore; restore also puts
                                               back turbo left off by a run that died
+          fanctl startup [on|off]             whether fantray (beside fanctl.exe) starts with
+                                              Windows: a logon task with administrator rights
           fanctl config                       print the default config, with comments
         """;
 
@@ -59,10 +62,12 @@ internal static class Program
                 "max" => SetBoth(FanMode.Max),
                 "run" => Run(args),
                 "turbo" => Turbo(args),
+                "startup" => Startup(args),
                 _ => BadUsage($"unknown command '{args[0]}'."),
             };
         }
-        catch (Exception ex) when (ex is FanHardwareException or FormatException or IOException or InvalidOperationException)
+        catch (Exception ex) when (ex is FanHardwareException or FormatException or IOException or InvalidOperationException
+            or COMException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"error: {ex.Message}");
             return 1;
@@ -88,6 +93,40 @@ internal static class Program
                 return 0;
             Thread.Sleep(1000);
         }
+    }
+
+    private static int Startup(string[] args)
+    {
+        string fantray = Path.Combine(AppContext.BaseDirectory, "fantray.exe");
+        switch (args.Length == 2 ? args[1] : args.Length == 1 ? "" : "?")
+        {
+            case "on":
+                if (!File.Exists(fantray))
+                {
+                    Console.Error.WriteLine($"there's no fantray.exe beside fanctl.exe ({fantray}).");
+                    return 1;
+                }
+                StartupTask.Register(fantray, []);
+                Console.WriteLine($"fantray starts with Windows from now on (logon task {StartupTask.TaskPath}).");
+                break;
+            case "off":
+                StartupTask.Remove();
+                Console.WriteLine("fantray no longer starts with Windows.");
+                return 0;
+            case "":
+                break;
+            default:
+                return BadUsage("usage: fanctl startup [on|off]");
+        }
+        StartupTaskInfo? task = StartupTask.Query();
+        Console.WriteLine(task switch
+        {
+            null => "fantray doesn't start with Windows ('fanctl startup on' to change that).",
+            { Enabled: false } => $"the logon task is there but disabled (in Task Scheduler): {task.Command}",
+            _ when !File.Exists(task.Command.Trim('"')) => $"!! the logon task starts {task.Command}, which isn't there any more: 'fanctl startup on' fixes it.",
+            _ => $"fantray starts with Windows: {task.Command} {task.Arguments}".TrimEnd(),
+        });
+        return 0;
     }
 
     private static int Turbo(string[] args)

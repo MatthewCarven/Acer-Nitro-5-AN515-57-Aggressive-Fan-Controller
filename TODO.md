@@ -102,8 +102,17 @@
   - [x] First release: `v0.1.0` (Matthew approved, 2026-12-13); downloads checked anonymously.
   - [ ] Code signing, so SmartScreen stops warning (costs money: a certificate or Azure
         Trusted Signing). Until then the notes explain "More info → Run anyway".
-- [ ] Step 3: start at logon with highest privileges (a scheduled task), then reapply after
-      sleep/resume and AC/battery switches.
+- [x] Step 3, start at logon (Matthew, 2026-12-17: "start with windows please"): the logon
+      task `\FanController\fantray` (highest privileges, interactive, no time limit, on
+      battery too, priority 4). There's a "Start with Windows" tick in fantray and
+      `fanctl startup [on|off]`. fantray also raises itself to above-normal priority.
+      Registered and started through the task on the real laptop.
+  - [ ] Check it at a real sign-in (the next restart): the icon shows, and the log says
+        "fantray started" with no UAC prompt.
+  - [ ] Sleep/resume and AC/battery: fantray now logs "power: going to sleep / woke up /
+        now on AC|battery". After a real sleep, look in the log for "changed behind our back"
+        (the firmware resetting the fans; the loop sets them back on its next tick) and check
+        that the GPU temperature is still read (NVML after resume).
 - [ ] Step 4: curve editor in the tray app.
 - [ ] GPU temperature: find out whether NVML polling wakes the dGPU from Optimus sleep
       (battery). If it does, find a way to check that it's asleep without waking it, and skip

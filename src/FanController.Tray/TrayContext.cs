@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using FanController.Config;
 using FanController.Control;
 using FanController.Display;
 using FanController.Hardware;
 using FanController.Power;
+using FanController.Startup;
 using Microsoft.Win32;
 
 namespace FanController.Tray;
@@ -34,6 +36,8 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem _firmwareAuto;
     private readonly ToolStripMenuItem _max;
     private readonly ToolStripMenuItem _turbo;
+    private readonly ToolStripMenuItem _startup;
+    private readonly IReadOnlyList<string> _startupArgs;
     private readonly SynchronizationContext _ui;
     private readonly Lock _loopGate = new();
     private readonly CancellationTokenSource _stop = new();
@@ -50,9 +54,11 @@ internal sealed class TrayContext : ApplicationContext
     private DateTime _nextStatusLog = DateTime.MinValue;
     private bool _exiting;
 
-    public TrayContext(string configPath, bool dryRun, FileLog log)
+    /// <param name="startupArgs">What the logon task passes, so a start with Windows runs this same setup.</param>
+    public TrayContext(string configPath, bool dryRun, FileLog log, IReadOnlyList<string> startupArgs)
     {
         _configPath = configPath;
+        _startupArgs = startupArgs;
         _dryRun = dryRun;
         _log = log;
         _config = LoadConfig();
@@ -65,7 +71,10 @@ internal sealed class TrayContext : ApplicationContext
         _firmwareAuto = new ToolStripMenuItem("Fans: &firmware auto", null, (_, _) => SetMode(ControlMode.FirmwareAuto));
         _max = new ToolStripMenuItem("Fans: &max (100%)", null, (_, _) => SetMode(ControlMode.Max));
         _turbo = new ToolStripMenuItem("&Turbo boost", null, (_, _) => ToggleTurbo()) { Checked = true };
+        _startup = new ToolStripMenuItem(dryRun ? "Start with Windows (not in a dry run)" : "Start with &Windows",
+            null, (_, _) => ToggleStartup()) { Enabled = !dryRun };
         _menu = new ContextMenuStrip();
+        _menu.Opening += (_, _) => RefreshStartup();
         _menu.Items.AddRange(
         [
             _tempsLine, _fansLine, _turboLine,
@@ -74,6 +83,7 @@ internal sealed class TrayContext : ApplicationContext
             new ToolStripSeparator(),
             _turbo,
             new ToolStripSeparator(),
+            _startup,
             new ToolStripMenuItem("&Open config", null, (_, _) => OpenConfig()),
             new ToolStripMenuItem("&Reload config", null, (_, _) => ReloadConfig()),
             new ToolStripMenuItem("Open &log", null, (_, _) => OpenInNotepad(_log.Path)),
@@ -88,6 +98,7 @@ internal sealed class TrayContext : ApplicationContext
         Show(null);
 
         SystemEvents.SessionEnded += OnSessionEnded;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
         _log.Write($"fantray started{(dryRun ? " (dry run: nothing is written)" : "")}; config: " +
             (File.Exists(configPath) ? configPath : $"the defaults (there's no {configPath})"));
@@ -101,6 +112,7 @@ internal sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             SystemEvents.SessionEnded -= OnSessionEnded;
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
             _stop.Cancel();
             _thread.Join(TimeSpan.FromSeconds(5));
@@ -261,6 +273,50 @@ internal sealed class TrayContext : ApplicationContext
         }
     }
 
+    /// <summary>Ticked when the logon task exists, is enabled, and starts this very exe.</summary>
+    private void RefreshStartup()
+    {
+        if (_dryRun)
+            return;
+        try
+        {
+            StartupTaskInfo? task = StartupTask.Query();
+            _startup.Checked = task is { Enabled: true } && task.Starts(Environment.ProcessPath!);
+            _startup.Text = task is not null && !task.Starts(Environment.ProcessPath!)
+                ? "Start with &Windows (the task starts another copy)"
+                : "Start with &Windows";
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or UnauthorizedAccessException or FormatException)
+        {
+            _startup.Text = "Start with &Windows (Task Scheduler said no)";
+            _log.Write($"couldn't read the logon task: {ex.Message}");
+        }
+    }
+
+    private void ToggleStartup()
+    {
+        try
+        {
+            if (_startup.Checked)
+            {
+                StartupTask.Remove();
+                _log.Write("no longer starts with Windows");
+            }
+            else
+            {
+                StartupTask.Register(Environment.ProcessPath!, _startupArgs);
+                _log.Write($"starts with Windows from now on: {Environment.ProcessPath} {StartupTask.JoinArguments(_startupArgs)}".TrimEnd());
+                Balloon("Starts with Windows", "fantray will start, with administrator rights, every time you sign in.", ToolTipIcon.Info);
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            _log.Write($"couldn't change the logon task: {ex.Message}");
+            Balloon("Couldn't change Start with Windows", ex.Message, ToolTipIcon.Error);
+        }
+        RefreshStartup();
+    }
+
     private void OpenConfig()
     {
         try
@@ -332,6 +388,17 @@ internal sealed class TrayContext : ApplicationContext
     }
 
     private void OnProcessExit(object? sender, EventArgs e) => ReleaseFans();
+
+    // Logged so a sleep or an AC/battery switch can be lined up with what the fans did after it.
+    // The loop itself needs nothing: it checks the firmware every tick and sets back whatever
+    // it finds changed.
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e) =>
+        _log.Write(e.Mode switch
+        {
+            PowerModes.Suspend => "power: going to sleep",
+            PowerModes.Resume => "power: woke up",
+            _ => $"power: now on {(SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online ? "AC" : "battery")}",
+        });
 
     // ---- helpers ----
 

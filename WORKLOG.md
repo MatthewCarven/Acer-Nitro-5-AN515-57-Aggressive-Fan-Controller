@@ -556,3 +556,46 @@ up on the same commit, and the tag's run created
 (not a draft or prerelease) with `fantray.exe` (51.8 MB), `fanctl.exe` (37.8 MB) and
 `SHA256SUMS.txt`. Downloaded without a GitHub login, as a visitor would: the checksums match,
 both report version `0.1.0+5824a5c`, and the downloaded `fanctl status` works.
+
+## 2026-12-17 — Start with Windows (step 3)
+
+Matthew: "start with windows please".
+
+**First, the log of four days' use** (12-13 01:06 to 12-17 20:07). There were no errors, no
+fail-safes, no "behind our back" lines, and the 95 °C guard never fired. Matthew used turbo-off
+by hand a lot, on and off, and once Max for a few seconds. There were no sleeps (no gaps in the
+minute-by-minute status lines). The shutdown at 12-17 20:07 logged "Windows is ending the
+session (SystemShutdown); fans back to auto": `SessionEnded` works. **One unexplained stop:**
+the log ends at 12-16 07:09 with no "stopped" line, and fantray started again at 23:30. No
+crash in the Application log, and no power event. At 07:10:26 the System log has the Claude
+service reinstalled (the Claude desktop app updating). Most likely fantray had been started
+from a terminal tab in the Claude app, and the app's update took that terminal and fantray
+with it, a hard kill with no cleanup. The fans stayed at their last custom speeds, which can't
+be slower than auto (H1). A logon task fixes exactly that: fantray then belongs to no
+terminal.
+
+**The logon task** (`Startup/StartupTask.cs` in Core): Task Scheduler through COM
+(`Schedule.Service`, late-bound), task `\FanController\fantray`:
+- a LogonTrigger and a Principal for the current user's SID; `InteractiveToken` (the user's
+  session, so the icon shows); `HighestAvailable` (administrator rights, no UAC prompt, which
+  a Run key or the Startup folder can't give);
+- `ExecutionTimeLimit PT0S` (a task's default, PT72H, would end fantray after three days),
+  `DisallowStartIfOnBatteries`/`StopIfGoingOnBatteries` false, `MultipleInstancesPolicy
+  IgnoreNew`, priority 4 (normal; the default, 7, is below normal);
+- the action runs `fantray.exe` from its own folder, plus `--config <file>` if fantray was
+  started with one. Arguments are quoted by the Windows rules.
+
+fantray: a **Start with Windows** tick (refreshed when the menu opens). It's ticked only if the
+task exists, is enabled and starts this very exe, and it says so if the task starts another
+copy. fanctl: `startup [on|off]`, which registers the `fantray.exe` beside it and says whether a
+task points at an exe that's gone. fantray now also raises itself to **above-normal priority**,
+so a full load can't starve the loop, and logs sleep, wake and AC/battery changes for the
+sleep/resume half of step 3.
+
+Checks: 153 tests. Six planted bugs were caught: 72 h limit, no admin rights, stop on
+battery, below-normal priority, a trailing backslash eating the closing quote, and a
+case-sensitive path compare. On the laptop: `fanctl startup` (query, no task) → `startup on`
+→ `schtasks /Query /V` and `Get-ScheduledTask` read back Interactive only, RunLevel Highest,
+priority 4, PT0S, battery flags false, "At logon time" for ID10TERROR-LAPT\Admin. Then
+`Start-ScheduledTask`: fantray started from svchost (the Schedule service), in session 1,
+AboveNormal, and drove the fans (firmware: CPU fan 12% custom).

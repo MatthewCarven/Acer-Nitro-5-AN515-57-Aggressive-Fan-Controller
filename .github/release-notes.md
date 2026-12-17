@@ -13,7 +13,7 @@ code-signed. Click **More info**, then **Run anyway**. `SHA256SUMS.txt` has thei
 **Made for the Acer Nitro 5 AN515-57.** Other Acer Nitro and Predator laptops may expose the same
 `AcerGamingFunction` interface, but none are tested. On another model, try `fanctl status`
 first, then `fantray --dry-run` (which reads everything and writes nothing), before letting it
-drive your fans. It doesn't start with Windows yet.
+drive your fans. To start it with Windows, tick **Start with Windows** in its menu.
 
 MIT licence, no warranty. How it works, and how it was worked out:
 [README](https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller#readme).
