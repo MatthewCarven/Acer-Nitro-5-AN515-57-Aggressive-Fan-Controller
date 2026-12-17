@@ -51,14 +51,15 @@ public sealed class FanConfig
           // A custom percent counts from auto's current speed (0%) up to the fan's maximum
           // (100%), so no curve can run a fan slower than Acer's auto (WORKLOG, 2026-12-12).
           // Matthew's CPU curve climbs gently from 40 °C, rather than sitting on auto and
-          // then jumping at 80.
+          // then jumping at 80. His GPU curves (2026-12-13) start early too: the GPU fan
+          // leaves auto at 50 °C and reaches 100% at 75 °C.
           "cpuFan": [
             { "sensor": "cpu", "curve": [[40, 0], [50, 10], [60, 30], [70, 40], [77, 50], [86, 70], [90, 100]] }
           ],
           "gpuFan": [
-            { "sensor": "gpu", "curve": [[70, 40], [78, 70], [84, 100]] },
+            { "sensor": "gpu", "curve": [[50, 0], [55, 20], [60, 60], [65, 70], [70, 85], [75, 100]] },
             // A guess: the GPU fan probably shares heat pipes with the CPU. Tune or remove.
-            { "sensor": "cpu", "curve": [[85, 40], [90, 80]] }
+            { "sensor": "cpu", "curve": [[65, 30], [88, 90]] }
           ]
         }
         """;

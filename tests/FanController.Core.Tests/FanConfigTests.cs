@@ -22,6 +22,16 @@ public class FanConfigTests
         Assert.Equal(0, curve.Evaluate(40));
         Assert.Equal(35, curve.Evaluate(65));
         Assert.Equal(100, curve.Evaluate(90));
+        // Matthew's GPU curves (2026-12-13): off auto at 50 °C, 100% at 75.
+        FanCurve byGpu = gpu.Rules[0].Curve;
+        Assert.Null(byGpu.Evaluate(49));
+        Assert.Equal(0, byGpu.Evaluate(50));
+        Assert.Equal(40, byGpu.Evaluate(57.5));
+        Assert.Equal(100, byGpu.Evaluate(75));
+        FanCurve byCpu = gpu.Rules[1].Curve;
+        Assert.Null(byCpu.Evaluate(64));
+        Assert.Equal(30, byCpu.Evaluate(65));
+        Assert.Equal(90, byCpu.Evaluate(88));
     }
 
     [Fact]
