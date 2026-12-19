@@ -105,6 +105,8 @@
         on 2026-12-13 01:35. Made his the defaults (Matthew: "Yes, publish v0.2.1"): the GPU fan
         leaves auto at 50 °C and reaches 100% at 75 °C, and its CPU rule starts at 65 °C.
   - [x] `v0.2.1` (Matthew, 2026-12-17): those curves. Downloads checked anonymously.
+  - [x] `v0.2.2` (Matthew, 2026-12-20): the microphone fix and the charger warning. Downloads
+        checked anonymously.
   - [ ] Code signing, so SmartScreen stops warning (costs money: a certificate or Azure
         Trusted Signing). Until then the notes explain "More info → Run anyway".
 - [x] Step 3, start at logon (Matthew, 2026-12-17: "start with windows please"): the logon
@@ -112,21 +114,21 @@
       battery too, priority 4). There's a "Start with Windows" tick in fantray and
       `fanctl startup [on|off]`. fantray also raises itself to above-normal priority.
       Registered and started through the task on the real laptop.
-  - [ ] Check it at a real sign-in (the next restart): the icon shows, and the log says
-        "fantray started" with no UAC prompt.
+  - [x] Checked at a real start (2026-12-20): Windows started at 02:31:26 and the task had
+        fantray running at 02:31:47, in Matthew's session.
   - [ ] Sleep/resume and AC/battery: fantray now logs "power: going to sleep / woke up /
         now on AC|battery". After a real sleep, look in the log for "changed behind our back"
         (the firmware resetting the fans; the loop sets them back on its next tick) and check
         that the GPU temperature is still read (NVML after resume).
-- [ ] **USB microphone skips while fantray runs (Matthew, 2026-12-19).** `GetGamingFanBehavior`
+- [x] **USB microphone skips while fantray runs (Matthew, 2026-12-19).** `GetGamingFanBehavior`
       stops every core for ~5.8 ms, and the loop called it every tick. Now it's called only when
       there's a reason to (`modeCheckSeconds`, 300 by default).
   - [x] Installed in `publish` and measured: the steady 1.8 stops a second are gone.
-  - [ ] Matthew tries the microphone properly with the fixed fantray running. Clean "so far",
-        but not a real test yet (2026-12-19). Release only after that.
+  - [x] Matthew tried the microphone with the fixed fantray running: "mic seem great now"
+        (2026-12-20).
   - [ ] Every mains/battery change asks for a mode check, so a flapping charger asks for several
         in a row. Wait until the power has been steady for a few seconds, then check once.
-  - [ ] Release it once confirmed (needs Matthew's OK).
+  - [x] Released in `v0.2.2` (Matthew, 2026-12-20).
   - [ ] `SetGamingFanBehavior` stops every core too, twice. It runs when a fan goes between auto
         and custom (seen 13 times in 960 one-minute samples). If that's still audible, hold
         custom 0% instead of going back to auto; it should be the same speed (H1).

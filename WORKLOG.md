@@ -716,3 +716,18 @@ power event. By the time fantray hears of a change the power may have flipped ag
 plugging in at 17:16 doesn't. Nine planted bugs, all caught (one, a text too long for Windows,
 first had to be made really too long). The new build also ran as a dry run. The notification
 itself hasn't been seen on screen yet.
+
+## 2026-12-20 — v0.2.2 released
+
+Matthew, after using the microphone with the fixed fantray: "mic seem great now please tag up a
+new release". Tagged `v0.2.2` on `4b55a68`, whose build on main had passed; the release run
+(50540942284) took 1 m 27 s. It has the microphone fix (no more checking the fan modes every
+tick) and the charger warning.
+
+Checked as before: the three files downloaded without signing in, both checksums match, both exes
+report `0.2.2+4b55a68`, the downloaded `fanctl config` has `modeCheckSeconds` 300 and Matthew's
+curves, and its `status` read the laptop.
+
+fantray's log since the update (2026-12-19 17:25, 520 status lines): no errors, nothing changed
+behind its back, no charger warnings. The laptop restarted in between, and the logon task brought
+fantray back 21 s after Windows started (parent svchost, the Schedule service; session 1).
