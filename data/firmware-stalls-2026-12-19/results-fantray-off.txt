@@ -1,0 +1,10 @@
+# reads.cs, 40 s, with fantray NOT running (the heading below is the program's fixed text)
+
+=== passive, 40 s: only fantray running ===
+cpu  0: >100us   35.9/s  >500us  0.07/s  >1ms  0.07/s  longest  32.05 ms
+cpu  4: >100us    0.5/s  >500us  0.00/s  >1ms  0.00/s  longest   0.23 ms
+cpu  8: >100us    0.3/s  >500us  0.00/s  >1ms  0.00/s  longest   0.22 ms
+cpu 12: >100us    0.5/s  >500us  0.00/s  >1ms  0.00/s  longest   0.22 ms
+all four at once: 0 (0.0/s), total 0.00 ms per second, longest 0.00 ms
+the first 60 all-core stops over 100 us (seconds, ms):
+

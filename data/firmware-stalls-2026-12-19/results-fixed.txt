@@ -1,0 +1,10 @@
+# reads.cs, 60 s, with the fixed fantray (7b07e69) running. Mains/battery flipped 5 times at about 17.5-23 s.
+
+=== passive, 60 s: only fantray running ===
+cpu  0: >100us   42.9/s  >500us  3.42/s  >1ms  0.67/s  longest  11.74 ms
+cpu  4: >100us    4.0/s  >500us  0.12/s  >1ms  0.08/s  longest  11.30 ms
+cpu  8: >100us    3.4/s  >500us  0.12/s  >1ms  0.08/s  longest  11.20 ms
+cpu 12: >100us    3.5/s  >500us  0.08/s  >1ms  0.08/s  longest  11.20 ms
+all four at once: 17 (0.3/s), total 0.72 ms per second, longest 11.20 ms
+the first 60 all-core stops over 100 us (seconds, ms):
+17.811:0.21  18.257:11.20  18.916:0.16  20.000:5.78  20.973:11.10  21.856:11.08  23.083:3.23

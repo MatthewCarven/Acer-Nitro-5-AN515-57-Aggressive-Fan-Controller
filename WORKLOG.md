@@ -672,3 +672,21 @@ the fans on Acer's auto meanwhile. The log has no "behind our back" line since 1
 
 159 tests. Nine planted bugs: at first one survived (a failed hand-back to auto taken as done)
 and one didn't compile. A new test covers the first, and all nine are now caught.
+
+**The fixed build, measured** (same day). Matthew exited fantray; it was republished to
+`publish` from `7b07e69` (his `fan.config` untouched) and started through its logon task.
+
+| | Whole-machine stops over 1 ms |
+|---|---|
+| old fantray | 1.8 a second, steady, 5.8 ms each |
+| no fantray (40 s) | none |
+| fixed fantray (60 s) | none, but for 5 between 18 and 23 s, of 3 to 11 ms |
+
+Those 5 line up with the log: the laptop flipped between mains and battery 5 times at
+17:16:21-26. Each flip also asks the loop for one mode check (5.8 ms), and 11 ms is more than
+that, so at least part of it is probably the firmware handling the change. Not separated.
+
+A 40 s interrupt trace (xperf) with the fixed fantray running: 6 of 32,106 DPCs took over 1 ms,
+none over 2 ms, from ACPI.sys (4), Wdf01000.sys and dxgkrnl.sys. Nothing there like the mode check.
+
+The power source changed 36 times on 19 December, 23 of them between 13:50 and 14:00.

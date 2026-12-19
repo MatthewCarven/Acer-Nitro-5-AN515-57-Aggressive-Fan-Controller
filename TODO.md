@@ -121,8 +121,10 @@
 - [ ] **USB microphone skips while fantray runs (Matthew, 2026-12-19).** `GetGamingFanBehavior`
       stops every core for ~5.8 ms, and the loop called it every tick. Now it's called only when
       there's a reason to (`modeCheckSeconds`, 300 by default).
-  - [ ] Confirm it: run the fixed fantray, repeat `data/firmware-stalls-2026-12-19`, and have
-        Matthew try the microphone.
+  - [x] Installed in `publish` and measured: the steady 1.8 stops a second are gone.
+  - [ ] Matthew tries the microphone with the fixed fantray running.
+  - [ ] Every mains/battery change asks for a mode check, so a flapping charger asks for several
+        in a row. Wait until the power has been steady for a few seconds, then check once.
   - [ ] Release it once confirmed (needs Matthew's OK).
   - [ ] `SetGamingFanBehavior` stops every core too, twice. It runs when a fan goes between auto
         and custom (seen 13 times in 960 one-minute samples). If that's still audible, hold
