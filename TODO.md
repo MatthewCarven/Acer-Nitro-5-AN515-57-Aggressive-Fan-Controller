@@ -118,11 +118,12 @@
         now on AC|battery". After a real sleep, look in the log for "changed behind our back"
         (the firmware resetting the fans; the loop sets them back on its next tick) and check
         that the GPU temperature is still read (NVML after resume).
-- [x] **USB microphone skips while fantray runs (Matthew, 2026-12-19).** `GetGamingFanBehavior`
+- [ ] **USB microphone skips while fantray runs (Matthew, 2026-12-19).** `GetGamingFanBehavior`
       stops every core for ~5.8 ms, and the loop called it every tick. Now it's called only when
       there's a reason to (`modeCheckSeconds`, 300 by default).
   - [x] Installed in `publish` and measured: the steady 1.8 stops a second are gone.
-  - [x] Matthew tried the microphone with the fixed fantray running: "No, it's clean".
+  - [ ] Matthew tries the microphone properly with the fixed fantray running. Clean "so far",
+        but not a real test yet (2026-12-19). Release only after that.
   - [ ] Every mains/battery change asks for a mode check, so a flapping charger asks for several
         in a row. Wait until the power has been steady for a few seconds, then check once.
   - [ ] Release it once confirmed (needs Matthew's OK).
