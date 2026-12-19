@@ -33,6 +33,12 @@ public sealed class FanConfig
           // its speed.
           "hysteresisC": 4,
 
+          // How often to check that nothing else has changed the fan modes. Each check stops
+          // the whole machine for about 6 ms, which can make a live USB microphone skip, so
+          // keep it rare. It's also checked after waking up, after a change between mains and
+          // battery, and all the time while the 95 °C guard below is holding turbo off.
+          "modeCheckSeconds": 300,
+
           // Read the GPU's temperature through NVIDIA's NVML. Reading it may wake a
           // sleeping dGPU, which costs battery.
           "useGpuTemperature": true,
@@ -85,6 +91,11 @@ public sealed class FanConfig
     public double Smoothing { get; set; } = 0.3;
 
     public double HysteresisC { get; set; } = 4;
+
+    public double ModeCheckSeconds { get; set; } = 300;
+
+    /// <summary>How many ticks <see cref="ModeCheckSeconds"/> covers at <see cref="IntervalMs"/>.</summary>
+    public int ModeCheckTicks => Ticks(ModeCheckSeconds);
 
     public bool UseGpuTemperature { get; set; } = true;
 
@@ -167,6 +178,8 @@ public sealed class FanConfig
                 throw new ArgumentException($"turboCap.releaseC ({TurboCap.ReleaseC}) must be below triggerC ({TurboCap.TriggerC}).");
             if (TurboCap.TriggerSeconds is < 0.5 or > 600 || TurboCap.ReleaseSeconds is < 0.5 or > 600)
                 throw new ArgumentException("turboCap's triggerSeconds and releaseSeconds must be 0.5-600.");
+            if (ModeCheckSeconds is not (>= 1 and <= 86_400))
+                throw new ArgumentException($"modeCheckSeconds must be 1-86400, not {ModeCheckSeconds}.");
             if (StartupIgnoreMs is < 0 or > 10_000)
                 throw new ArgumentException($"startupIgnoreMs must be 0-10000, not {StartupIgnoreMs}.");
             if (MedianWindow is < 1 or > 15)

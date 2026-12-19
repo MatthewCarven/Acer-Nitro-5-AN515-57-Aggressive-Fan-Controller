@@ -1,0 +1,119 @@
+using FanController;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using FanController.Control;
+using FanController.Hardware;
+
+// Spins one high-priority thread on each of four physical cores and records every gap in the
+// spinning. A gap on one core is an interrupt, DPC or another thread. A gap on all four at the
+// same moment is the whole machine stopping (an SMI). Read-only: it never sets a fan.
+int[] cpus = [0, 4, 8, 12];
+int passiveSeconds = args.Length > 0 ? int.Parse(args[0]) : 40;
+int perKind = args.Length > 1 ? int.Parse(args[1]) : 40;
+double toUs = 1e6 / Stopwatch.Frequency;
+long threshold = (long)(30 / toUs);
+
+Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.High;
+using var acer = AcerGamingWmi.Open();
+using var nvml = NvmlGpuTemperature.TryOpen(out string? gpuError);
+if (nvml is null) Console.WriteLine($"no NVML: {gpuError}");
+
+var kinds = new (string Name, Action Run)[]
+{
+    ("(nothing)", () => Thread.Sleep(15)),
+    ("cpu temp", () => acer.ReadCpuTemperature()),
+    ("system temp", () => acer.ReadSystemTemperature()),
+    ("cpu fan rpm", () => acer.ReadFanRpm(Fan.Cpu)),
+    ("gpu fan rpm", () => acer.ReadFanRpm(Fan.Gpu)),
+    ("get modes", () => acer.GetModes()),
+    ("get cpu speed", () => acer.GetSpeedPercent(Fan.Cpu)),
+    ("get gpu speed", () => acer.GetSpeedPercent(Fan.Gpu)),
+    ("nvml gpu temp", () => nvml?.Read()),
+};
+foreach (var k in kinds) k.Run();
+
+var gaps = new (long Start, long End)[cpus.Length][];
+var counts = new int[cpus.Length];
+bool stop = false;
+var calls = new (int Kind, long Start, long End)[kinds.Length * perKind];
+var order = Enumerable.Range(0, calls.Length).Select(i => i % kinds.Length).ToArray();
+new Random(7).Shuffle(order);
+for (int i = 0; i < cpus.Length; i++) gaps[i] = new (long, long)[2_000_000];
+GC.Collect();
+bool noGc = GC.TryStartNoGCRegion(200_000_000);
+
+var threads = cpus.Select((cpu, i) => new Thread(() =>
+{
+    SetThreadAffinityMask(GetCurrentThread(), (nuint)1 << cpu);
+    var mine = gaps[i];
+    int n = 0;
+    long prev = Stopwatch.GetTimestamp();
+    while (!Volatile.Read(ref stop))
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (now - prev > threshold && n < mine.Length) mine[n++] = (prev, now);
+        prev = now;
+    }
+    counts[i] = n;
+}) { Priority = ThreadPriority.Highest, IsBackground = true }).ToArray();
+foreach (var t in threads) t.Start();
+Thread.Sleep(500);
+
+long passiveStart = Stopwatch.GetTimestamp();
+Thread.Sleep(passiveSeconds * 1000);
+long passiveEnd = Stopwatch.GetTimestamp();
+
+var rng = new Random(11);
+for (int i = 0; i < order.Length; i++)
+{
+    Thread.Sleep(rng.Next(40, 110));
+    long a = Stopwatch.GetTimestamp();
+    kinds[order[i]].Run();
+    calls[i] = (order[i], a, Stopwatch.GetTimestamp());
+}
+Volatile.Write(ref stop, true);
+foreach (var t in threads) t.Join();
+if (noGc) { try { GC.EndNoGCRegion(); } catch (InvalidOperationException) { Console.WriteLine("note: a GC ran"); } }
+
+// Moments when all four cores were stopped at once.
+var all = new List<(long Start, long End)>(gaps[0].Take(counts[0]));
+for (int i = 1; i < cpus.Length; i++)
+{
+    var next = new List<(long, long)>();
+    int j = 0;
+    foreach (var g in all)
+    {
+        while (j > 0 && gaps[i][j - 1].End > g.Start) j--;
+        while (j < counts[i] && gaps[i][j].End <= g.Start) j++;
+        for (; j < counts[i] && gaps[i][j].Start < g.End; j++)
+            next.Add((Math.Max(g.Start, gaps[i][j].Start), Math.Min(g.End, gaps[i][j].End)));
+    }
+    all = next.Where(g => g.Item2 - g.Item1 > threshold / 2).ToList();
+}
+
+Console.WriteLine($"\n=== passive, {passiveSeconds} s: only fantray running ===");
+double secs = (passiveEnd - passiveStart) * toUs / 1e6;
+for (int i = 0; i < cpus.Length; i++)
+{
+    var us = gaps[i].Take(counts[i]).Where(g => g.Start >= passiveStart && g.End <= passiveEnd).Select(g => (g.End - g.Start) * toUs).ToList();
+    Console.WriteLine($"cpu {cpus[i],2}: >100us {us.Count(u => u > 100) / secs,6:F1}/s  >500us {us.Count(u => u > 500) / secs,5:F2}/s  >1ms {us.Count(u => u > 1000) / secs,5:F2}/s  longest {us.DefaultIfEmpty().Max() / 1000,6:F2} ms");
+}
+var p = all.Where(g => g.Start >= passiveStart && g.End <= passiveEnd).ToList();
+Console.WriteLine($"all four at once: {p.Count} ({p.Count / secs:F1}/s), total {p.Sum(g => (g.End - g.Start) * toUs) / 1000 / secs:F2} ms per second, longest {p.Select(g => (g.End - g.Start) * toUs).DefaultIfEmpty().Max() / 1000:F2} ms");
+Console.WriteLine("the first 60 all-core stops over 100 us (seconds, ms):");
+Console.WriteLine(string.Join("  ", p.Where(g => (g.End - g.Start) * toUs > 100).Take(60).Select(g => $"{(g.Start - passiveStart) * toUs / 1e6:F3}:{(g.End - g.Start) * toUs / 1000:F2}")));
+
+Console.WriteLine($"\n=== around each call, {perKind} of each, shuffled ===");
+Console.WriteLine($"{"call",-15} {"median ms",9} {"max ms",7} | all-core stop per call: {"median ms",9} {"max ms",7} {"longest one",11} {"how many",8} | worst single core: {"median",7} {"max",7}");
+for (int k = 0; k < kinds.Length; k++)
+{
+    var mine = calls.Where(c => c.Kind == k).ToList();
+    var dur = mine.Select(c => (c.End - c.Start) * toUs / 1000).Order().ToList();
+    var stops = mine.Select(c => all.Where(g => g.End > c.Start && g.Start < c.End).Select(g => (g.End - g.Start) * toUs / 1000).ToList()).ToList();
+    var totals = stops.Select(s => s.Sum()).Order().ToList();
+    var worst = mine.Select(c => Enumerable.Range(0, cpus.Length).Max(i => gaps[i].Take(counts[i]).Where(g => g.End > c.Start && g.Start < c.End).Select(g => (g.End - g.Start) * toUs / 1000).DefaultIfEmpty().Max())).Order().ToList();
+    Console.WriteLine($"{kinds[k].Name,-15} {dur[dur.Count / 2],9:F2} {dur[^1],7:F2} |                         {totals[totals.Count / 2],9:F2} {totals[^1],7:F2} {stops.SelectMany(s => s).DefaultIfEmpty().Max(),11:F2} {stops.Average(s => s.Count),8:F1} |                    {worst[worst.Count / 2],7:F2} {worst[^1],7:F2}");
+}
+
+[DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+[DllImport("kernel32.dll")] static extern nuint SetThreadAffinityMask(IntPtr thread, nuint mask);

@@ -12,18 +12,26 @@ public class FanControlLoopTests
         public int SystemTemperature { get; set; } = 70;
         public Exception? ReadFailure { get; set; }
         public Exception? WriteFailure { get; set; }
+        public Exception? AnyModeWriteFailure { get; set; } // even handing back to auto
         public (FanMode Cpu, FanMode Gpu) Modes { get; set; } = (FanMode.Auto, FanMode.Auto);
         public Dictionary<Fan, int> Speeds { get; } = new() { [Fan.Cpu] = 50, [Fan.Gpu] = 40 };
         public List<string> Writes { get; } = [];
+        public int ModeReads { get; private set; }
 
         public int ReadCpuTemperature() => ReadFailure is { } e ? throw e : CpuTemperature;
         public int ReadSystemTemperature() => SystemTemperature;
         public int ReadFanRpm(Fan fan) => 3448;
-        public (FanMode Cpu, FanMode Gpu) GetModes() => Modes;
+        public (FanMode Cpu, FanMode Gpu) GetModes()
+        {
+            ModeReads++;
+            return Modes;
+        }
         public int GetSpeedPercent(Fan fan) => Speeds[fan];
 
         public void SetModes(FanMode cpu, FanMode gpu)
         {
+            if (AnyModeWriteFailure is { } any)
+                throw any;
             if (WriteFailure is { } e && cpu != FanMode.Auto)
                 throw e;
             Modes = (cpu, gpu);
@@ -53,12 +61,12 @@ public class FanControlLoopTests
     public FanControlLoopTests() => _loop = Loop(medianWindow: 1);
 
     // Smoothing 1 and a window of 1: no filtering, so each tick sees the reading as it is.
-    private FanControlLoop Loop(int medianWindow, int startupIgnoreTicks = 0)
+    private FanControlLoop Loop(int medianWindow, int startupIgnoreTicks = 0, int modeCheckTicks = FanControlLoop.DefaultModeCheckTicks)
     {
         var cpuFan = new FanPolicy(Fan.Cpu, [new FanRule(Sensor.Cpu, new FanCurve([new(80, 40), new(90, 100)]))], 4);
         var gpuFan = new FanPolicy(Fan.Gpu, [new FanRule(Sensor.Gpu, new FanCurve([new(70, 40), new(80, 100)]))], 4);
         return new FanControlLoop(_hardware, _gpu, cpuFan, gpuFan, smoothing: 1, medianWindow: medianWindow,
-            startupIgnoreTicks: startupIgnoreTicks, log: _log.Add);
+            startupIgnoreTicks: startupIgnoreTicks, log: _log.Add, modeCheckTicks: modeCheckTicks);
     }
 
     private sealed class FakeTurbo : ITurboControl
@@ -308,6 +316,79 @@ public class FanControlLoopTests
         Assert.Equal(["speed Cpu 70", "modes Custom/Auto"], _hardware.Writes);
         Assert.Contains(_log, line => line.Contains("speed changed behind our back"));
         Assert.Contains(_log, line => line.Contains("modes changed behind our back"));
+    }
+
+    // Each read of the modes stops every core for about 5.8 ms. Matthew's USB mic was skipping.
+    [Fact]
+    public void The_fan_modes_are_not_read_every_tick()
+    {
+        for (int i = 0; i < 100; i++)
+        {
+            _hardware.CpuTemperature = 70 + i % 25; // on and off the curve, so the modes change too
+            _loop.Tick();
+        }
+        Assert.True(_hardware.Writes.Count(w => w.StartsWith("modes")) > 2);
+        Assert.Equal(1, _hardware.ModeReads);
+    }
+
+    [Fact]
+    public void Changed_modes_alone_are_noticed_at_the_next_check()
+    {
+        FanControlLoop loop = Loop(medianWindow: 1, modeCheckTicks: 5);
+        _hardware.CpuTemperature = 85;
+        loop.Tick();
+        _hardware.Modes = (FanMode.Auto, FanMode.Auto);
+        for (int i = 0; i < 4; i++)
+            loop.Tick();
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+        loop.Tick();
+        Assert.Equal((FanMode.Custom, FanMode.Auto), _hardware.Modes);
+        Assert.Contains(_log, line => line.Contains("modes changed behind our back"));
+        Assert.Equal(2, _hardware.ModeReads);
+    }
+
+    [Fact]
+    public void RecheckModes_looks_on_the_next_tick_once()
+    {
+        _hardware.CpuTemperature = 85;
+        _loop.Tick();
+        _hardware.Modes = (FanMode.Auto, FanMode.Auto); // the firmware, after a sleep
+        _loop.RecheckModes();
+        _loop.Tick();
+        Assert.Equal((FanMode.Custom, FanMode.Auto), _hardware.Modes);
+        _loop.Tick();
+        Assert.Equal(2, _hardware.ModeReads);
+    }
+
+    [Fact]
+    public void While_the_guard_holds_turbo_off_the_modes_are_checked_every_tick()
+    {
+        FanControlLoop loop = LoopWithTurbo(new FakeTurbo());
+        _hardware.CpuTemperature = 96;
+        loop.Tick();
+        Assert.True(loop.Tick().TurboCapped);
+        _hardware.Modes = (FanMode.Auto, FanMode.Auto);
+        loop.Tick();
+        Assert.Equal((FanMode.Custom, FanMode.Custom), _hardware.Modes);
+    }
+
+    [Fact]
+    public void A_failed_hand_back_to_auto_is_not_taken_as_done()
+    {
+        _hardware.CpuTemperature = 85;
+        _loop.Tick();
+        Assert.Equal((FanMode.Custom, FanMode.Auto), _hardware.Modes);
+
+        _hardware.ReadFailure = new FanHardwareException("no sensor");
+        _hardware.AnyModeWriteFailure = new FanHardwareException("no writes either");
+        _loop.Tick();
+
+        // Both work again, and it's cool: the fan must really go back to auto.
+        _hardware.ReadFailure = null;
+        _hardware.AnyModeWriteFailure = null;
+        _hardware.CpuTemperature = 60;
+        Assert.Null(_loop.Tick().Error);
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
     }
 
     [Fact]

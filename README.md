@@ -108,8 +108,12 @@ running `fanctl run`. Only one program drives the fans at a time: a real `fantra
   by hand, and/or a running fanctl's guard. The original goes back only when the last holder
   lets go. If a fanctl dies while capping, the next `fanctl run` or `fanctl turbo restore`
   puts it back.
-- **Interference.** If something else changes the fans (NitroSense's service, say), the next
-  tick notices, says so, and sets them again.
+- **Interference.** If something else changes the fans (NitroSense's service, say), it says so
+  and sets them again. A changed speed is noticed on the next tick. The fan *modes* are
+  checked only every 5 minutes (`modeCheckSeconds`), on waking up, and when the power source
+  changes, because asking the firmware for them stops every CPU core for about 6 ms, which is
+  long enough to upset a live USB microphone. While the heat guard is active they're checked
+  every tick.
 
 `fanctl config > my.json`, edit, then `fanctl run --config my.json`.
 

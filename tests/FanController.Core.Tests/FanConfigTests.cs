@@ -12,6 +12,7 @@ public class FanConfigTests
         Assert.Equal(500, config.IntervalMs);
         Assert.Equal(5, config.MedianWindow);
         Assert.Equal(6, config.StartupIgnoreTicks); // 3000 ms at 500 ms
+        Assert.Equal(600, config.ModeCheckTicks); // 5 minutes at 500 ms
         FanPolicy cpu = config.BuildPolicy(Fan.Cpu);
         FanPolicy gpu = config.BuildPolicy(Fan.Gpu);
         Assert.Single(cpu.Rules);
@@ -91,6 +92,7 @@ public class FanConfigTests
     [InlineData("""{ "turboCap": { "triggerC": 95, "releaseC": 95 }, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "turboCap": { "triggerC": 120 }, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "turboCap": { "triggerc": 95 }, "cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
+    [InlineData("""{ "modeCheckSeconds": 0,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "startupIgnoreMs": -1,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "medianWindow": 0,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]
     [InlineData("""{ "smoothing": 0,"cpuFan": [{ "sensor": "cpu", "curve": [[80, 40]] }], "gpuFan": [{ "sensor": "gpu", "curve": [[70, 40]] }] }""")]

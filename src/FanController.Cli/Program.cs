@@ -280,7 +280,8 @@ internal static class Program
         }
 
         var loop = new FanControlLoop(hardware, gpu, config.BuildPolicy(Fan.Cpu), config.BuildPolicy(Fan.Gpu),
-            config.Smoothing, config.MedianWindow, config.StartupIgnoreTicks, Log, turboGuard, turbo);
+            config.Smoothing, config.MedianWindow, config.StartupIgnoreTicks, Log, turboGuard, turbo,
+            config.ModeCheckTicks);
 
         // Every way out hands the fans back to the firmware: Ctrl+C ends the loop and the
         // finally block runs; closing the window, logoff and shutdown arrive as signals.

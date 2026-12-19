@@ -118,6 +118,15 @@
         now on AC|battery". After a real sleep, look in the log for "changed behind our back"
         (the firmware resetting the fans; the loop sets them back on its next tick) and check
         that the GPU temperature is still read (NVML after resume).
+- [ ] **USB microphone skips while fantray runs (Matthew, 2026-12-19).** `GetGamingFanBehavior`
+      stops every core for ~5.8 ms, and the loop called it every tick. Now it's called only when
+      there's a reason to (`modeCheckSeconds`, 300 by default).
+  - [ ] Confirm it: run the fixed fantray, repeat `data/firmware-stalls-2026-12-19`, and have
+        Matthew try the microphone.
+  - [ ] Release it once confirmed (needs Matthew's OK).
+  - [ ] `SetGamingFanBehavior` stops every core too, twice. It runs when a fan goes between auto
+        and custom (seen 13 times in 960 one-minute samples). If that's still audible, hold
+        custom 0% instead of going back to auto; it should be the same speed (H1).
 - [ ] Step 4: curve editor in the tray app.
 - [ ] GPU temperature: find out whether NVML polling wakes the dGPU from Optimus sleep
       (battery). If it does, find a way to check that it's asleep without waking it, and skip

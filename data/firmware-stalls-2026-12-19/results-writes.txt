@@ -1,0 +1,22 @@
+mask 9: C300  mask 1: 300  mask 8: C000
+
+=== passive, 120 s: fantray running, speeds polled ===
+speed changes by fantray: cpu 0, gpu 1: 106.2s gpu 12->0
+cpu  0: >100us   59.2/s  >500us  2.10/s  >1ms  1.99/s  longest   9.10 ms
+cpu  4: >100us    2.8/s  >500us  1.89/s  >1ms  1.88/s  longest   6.05 ms
+cpu  8: >100us    2.4/s  >500us  1.88/s  >1ms  1.86/s  longest   6.04 ms
+cpu 12: >100us    2.3/s  >500us  1.88/s  >1ms  1.86/s  longest   6.05 ms
+all four at once: 233 (1.9/s), total 10.70 ms per second, longest 6.04 ms
+the first 60 all-core stops over 100 us (seconds, ms):
+
+
+=== around each call, 25 of each, shuffled ===
+call            median ms  max ms | all-core stop per call: median ms  max ms longest one how many | worst single core:  median     max
+(nothing)           15.58   30.55 |                              0.00    5.81        5.81      0.0 |                       0.10    6.22
+get cpu speed        5.73   56.66 |                              0.00    0.00        0.00      0.0 |                       0.10    0.36
+modes: both         14.32   66.60 |                              5.75    5.81        5.81      1.0 |                       6.08    7.18
+modes: cpu only     15.16  100.35 |                              5.73   11.38        5.80      1.0 |                       6.01    6.75
+modes: gpu only     14.98   64.61 |                              5.74    5.82        5.82      1.0 |                       6.02    6.24
+SET cpu speed        5.37   32.94 |                              0.00    5.75        5.75      0.0 |                       0.07    6.00
+SET gpu speed        5.89  206.93 |                              0.00    0.00        0.00      0.0 |                       0.09    0.31
+SET modes           23.63   68.70 |                             11.61   17.26        5.90      2.1 |                       6.18   16.16

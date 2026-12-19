@@ -634,3 +634,41 @@ Commit `8005f09`; main's build passed, then tag `v0.2.1` and the release run (50
 `0.2.1+8005f09`, the downloaded `fanctl config` prints the new curves, and `fanctl status` read
 the laptop (CPU 60 °C, GPU 50 °C, GPU fan 8%, from Matthew's running fantray).
 https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller/releases/tag/v0.2.1
+
+## 2026-12-19 — The fan-mode check was freezing the whole machine
+
+Matthew: his USB digital microphone "skips every second or so when the application is open",
+though file playback is fine. "Are we writing more often than we need be?"
+
+It isn't the writes; it's one of the reads. A test pinned a spinning thread to each of four
+physical cores and recorded every gap. A gap on all four at once is the whole machine stopping,
+most likely the firmware's SMI handler. fantray was running throughout
+(`data/firmware-stalls-2026-12-19`).
+
+| Call | Every core stopped (median) |
+|---|---|
+| `GetGamingFanBehavior` (fan modes; both fans, or either alone) | **5.8 ms, every call** |
+| `SetGamingFanBehavior` | 11.6 ms (two stops) |
+| `SetGamingFanSpeed`, `GetGamingFanSpeed` | none |
+| `GetGamingSysInfo` (temperatures, RPMs), NVML | none |
+
+With only fantray running there were 1.8 such stops a second, one about every 0.56 s, which is
+one per tick: the `GetModes` in `Apply`, there to notice something else changing the fans. In
+120 s fantray changed a speed once. The write tests put back the values just read, so the fans
+didn't change.
+
+**Not proved yet:** that this is what the microphone hears. The size and the rhythm fit, but it
+needs the fixed build and Matthew's microphone.
+
+The fix: the loop remembers the modes it last read or set, and reads them back only
+- when it doesn't know them (the start, or after a failed write);
+- when asked (`RecheckModes`: fantray calls it on waking up and on a change of power source);
+- when a fan's speed was changed behind its back, since that read is free;
+- every tick while the 95 °C guard has turbo capped, where the fans matter more than audio;
+- otherwise every `modeCheckSeconds`, 300 by default.
+
+The cost: if something changes only the modes, it can now go unnoticed for up to 5 minutes, with
+the fans on Acer's auto meanwhile. The log has no "behind our back" line since 17 December.
+
+159 tests. Nine planted bugs: at first one survived (a failed hand-back to auto taken as done)
+and one didn't compile. A new test covers the first, and all nine are now caught.

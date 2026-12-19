@@ -27,12 +27,21 @@ public sealed record TickResult(
 /// Writes only what differs from what the firmware reports, and notices when something else
 /// (NitroSense's service, say) has changed the fans behind its back. Any failure hands both
 /// fans back to the firmware's auto curve.
+/// <para>
+/// Reading the fan modes stops every CPU core for about 5.8 ms (and setting them, twice that),
+/// long enough to upset live USB audio. So they're read only when there's a reason
+/// to, never every tick. Temperatures, RPMs and speeds don't do this, read or written
+/// (WORKLOG, 2026-12-19).
+/// </para>
 /// </summary>
 public sealed class FanControlLoop
 {
     // A reading outside these is a failed sensor, not a temperature.
     private const int MinPlausibleC = 1;
     private const int MaxPlausibleC = 110;
+
+    /// <summary>Five minutes at the default interval.</summary>
+    public const int DefaultModeCheckTicks = 600;
 
     private static readonly IReadOnlyDictionary<Sensor, double> NoTemperatures = new Dictionary<Sensor, double>();
 
@@ -44,7 +53,11 @@ public sealed class FanControlLoop
     private readonly Action<string> _log;
     private readonly Dictionary<Fan, int> _lastSetSpeed = [];
     private readonly Lock _sync = new();
-    private (FanMode Cpu, FanMode Gpu)? _lastSetModes;
+    // What the firmware's modes should be: last read or set. Null when that isn't known.
+    private (FanMode Cpu, FanMode Gpu)? _modes;
+    private readonly int _modeCheckTicks;
+    private int _ticksSinceModeCheck;
+    private volatile bool _recheckModes;
     private readonly int _startupIgnoreTicks;
     private readonly TurboGuard? _turboGuard;
     private readonly ITurboControl? _turbo;
@@ -63,11 +76,21 @@ public sealed class FanControlLoop
         set => _mode = value;
     }
 
+    /// <summary>
+    /// Read the fan modes back on the next tick: call it when the firmware may have reset them
+    /// (waking up, a change of power source). Safe to call from another thread.
+    /// </summary>
+    public void RecheckModes() => _recheckModes = true;
+
     /// <param name="startupIgnoreTicks">
     /// Ticks at the start whose readings are checked but not used: fanctl's own start heats the
     /// CPU sensor (85 °C raw for about 2 s, against 69 just before).
     /// </param>
     /// <param name="turboGuard">With <paramref name="turbo"/>: the 95 °C safety net. Both, or neither.</param>
+    /// <param name="modeCheckTicks">
+    /// Read the fan modes back at least this often, in case something else changed them. Each
+    /// read stops the whole machine for about 5.8 ms, so keep it rare.
+    /// </param>
     public FanControlLoop(
         IFanHardware hardware,
         IGpuTemperature? gpu,
@@ -78,13 +101,16 @@ public sealed class FanControlLoop
         int startupIgnoreTicks = 0,
         Action<string>? log = null,
         TurboGuard? turboGuard = null,
-        ITurboControl? turbo = null)
+        ITurboControl? turbo = null,
+        int modeCheckTicks = DefaultModeCheckTicks)
     {
         if (cpuFan.Fan != Fan.Cpu || gpuFan.Fan != Fan.Gpu)
             throw new ArgumentException("the policies are for the wrong fans.");
         if ((turboGuard is null) != (turbo is null))
             throw new ArgumentException("the turbo guard needs both a guard and a turbo control, or neither.");
         ArgumentOutOfRangeException.ThrowIfNegative(startupIgnoreTicks);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(modeCheckTicks);
+        _modeCheckTicks = modeCheckTicks;
         _turboGuard = turboGuard;
         _turbo = turbo;
         _hardware = hardware;
@@ -151,7 +177,7 @@ public sealed class FanControlLoop
             }
             try
             {
-                Apply(cpuPercent, gpuPercent);
+                Apply(cpuPercent, gpuPercent, capped);
                 _inFailSafe = false;
                 return new TickResult(now, cpuRaw, temperatures, cpuPercent, gpuPercent,
                     _hardware.ReadFanRpm(Fan.Cpu), _hardware.ReadFanRpm(Fan.Gpu), null, TurboCapped: capped);
@@ -259,7 +285,7 @@ public sealed class FanControlLoop
 
     private static bool Plausible(int celsius) => celsius is >= MinPlausibleC and <= MaxPlausibleC;
 
-    private void Apply(int? cpuPercent, int? gpuPercent)
+    private void Apply(int? cpuPercent, int? gpuPercent, bool capped)
     {
         // Speeds before modes: the firmware keeps a fan's percent while it's on auto, so a fan
         // switching to custom starts at our speed rather than whatever was stored before.
@@ -267,13 +293,26 @@ public sealed class FanControlLoop
         SetSpeedIfNeeded(Fan.Gpu, gpuPercent);
 
         (FanMode Cpu, FanMode Gpu) wanted = (ModeFor(cpuPercent), ModeFor(gpuPercent));
-        (FanMode Cpu, FanMode Gpu) actual = _hardware.GetModes();
-        if (actual == wanted)
-            return;
-        if (_lastSetModes == wanted)
-            _log($"fan modes changed behind our back (CPU {actual.Cpu}, GPU {actual.Gpu}); setting them again");
-        _hardware.SetModes(wanted.Cpu, wanted.Gpu);
-        _lastSetModes = wanted;
+        // While the guard has turbo capped, the fans matter more than a skip in the audio.
+        _ticksSinceModeCheck++;
+        if (_modes is null || _recheckModes || capped || _ticksSinceModeCheck >= _modeCheckTicks)
+        {
+            _recheckModes = false; // before the read, so a request made during it still counts
+            (FanMode Cpu, FanMode Gpu) actual = _hardware.GetModes();
+            _ticksSinceModeCheck = 0;
+            if (_modes is not null && actual != _modes && actual != wanted)
+                _log($"fan modes changed behind our back (CPU {actual.Cpu}, GPU {actual.Gpu}); setting them again");
+            _modes = actual;
+        }
+        if (_modes != wanted)
+            SetModes(wanted.Cpu, wanted.Gpu);
+    }
+
+    private void SetModes(FanMode cpu, FanMode gpu)
+    {
+        _modes = null; // unknown, if the write fails
+        _hardware.SetModes(cpu, gpu);
+        _modes = (cpu, gpu);
     }
 
     private void SetSpeedIfNeeded(Fan fan, int? percent)
@@ -284,7 +323,10 @@ public sealed class FanControlLoop
         if (actual == wanted)
             return;
         if (_lastSetSpeed.TryGetValue(fan, out int last) && last == wanted)
+        {
             _log($"{fan} fan speed changed behind our back ({actual}%); setting {wanted}% again");
+            _recheckModes = true; // whatever did that may have changed the modes too
+        }
         _hardware.SetSpeedPercent(fan, wanted);
         _lastSetSpeed[fan] = wanted;
     }
@@ -302,8 +344,7 @@ public sealed class FanControlLoop
         _log($"fail-safe: {reason}; handing both fans back to the firmware's auto");
         try
         {
-            _hardware.SetModes(FanMode.Auto, FanMode.Auto);
-            _lastSetModes = (FanMode.Auto, FanMode.Auto);
+            SetModes(FanMode.Auto, FanMode.Auto);
             _inFailSafe = true;
         }
         catch (Exception ex)

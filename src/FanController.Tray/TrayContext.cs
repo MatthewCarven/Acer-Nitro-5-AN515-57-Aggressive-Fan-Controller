@@ -392,13 +392,18 @@ internal sealed class TrayContext : ApplicationContext
     // Logged so a sleep or an AC/battery switch can be lined up with what the fans did after it.
     // The loop itself needs nothing: it checks the firmware every tick and sets back whatever
     // it finds changed.
-    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e) =>
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
         _log.Write(e.Mode switch
         {
             PowerModes.Suspend => "power: going to sleep",
             PowerModes.Resume => "power: woke up",
             _ => $"power: now on {(SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online ? "AC" : "battery")}",
         });
+        // The firmware may have reset the fans; the loop doesn't look at their modes every tick.
+        if (e.Mode != PowerModes.Suspend)
+            _loop.RecheckModes();
+    }
 
     // ---- helpers ----
 
@@ -421,7 +426,7 @@ internal sealed class TrayContext : ApplicationContext
             : new TurboCap(_power, TurboCap.DefaultStatePath, TurboHolder.CurrentRun(), log: _log.Write);
         return new FanControlLoop(_hardware, _config.UseGpuTemperature ? _gpu : null,
             _config.BuildPolicy(Fan.Cpu), _config.BuildPolicy(Fan.Gpu), _config.Smoothing, _config.MedianWindow,
-            _config.StartupIgnoreTicks, _log.Write, guard, turbo)
+            _config.StartupIgnoreTicks, _log.Write, guard, turbo, _config.ModeCheckTicks)
         { Mode = _mode };
     }
 
