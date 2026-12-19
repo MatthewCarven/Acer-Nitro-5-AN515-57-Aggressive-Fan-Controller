@@ -690,3 +690,7 @@ A 40 s interrupt trace (xperf) with the fixed fantray running: 6 of 32,106 DPCs 
 none over 2 ms, from ACPI.sys (4), Wdf01000.sys and dxgkrnl.sys. Nothing there like the mode check.
 
 The power source changed 36 times on 19 December, 23 of them between 13:50 and 14:00.
+
+**Confirmed by ear.** Asked whether the microphone still skips with the fixed fantray running,
+Matthew said: "No, it's clean". So the mode check on every tick was the cause. v0.2.1 and
+earlier still have it.
