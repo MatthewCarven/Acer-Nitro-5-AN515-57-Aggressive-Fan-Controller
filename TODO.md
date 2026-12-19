@@ -131,8 +131,8 @@
         and custom (seen 13 times in 960 one-minute samples). If that's still audible, hold
         custom 0% instead of going back to auto; it should be the same speed (H1).
 - [x] Charger warning (Matthew, 2026-12-19): a notification when mains and battery cycle 6 or
-      more times in a minute (`ChargerWatch`). Not in his running copy yet.
-  - [ ] See a real one: install it, then flick the charger's wall switch off and on 3 times in a
+      more times in a minute (`ChargerWatch`). Installed in `publish` (29b7fb6) the same day.
+  - [ ] See a real one: flick the charger's wall switch off and on 3 times in a
         minute (not the plug in the laptop's port, which is the part he's worried about).
 - [ ] Step 4: curve editor in the tray app.
 - [ ] GPU temperature: find out whether NVML polling wakes the dGPU from Optimus sleep
