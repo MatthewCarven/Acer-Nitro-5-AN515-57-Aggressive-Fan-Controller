@@ -74,7 +74,10 @@ Hover for the mode, temperatures, fans and turbo. Right-click for:
 - **Exit.** The fans go back to auto, and the guard lets go of turbo; logging off and
   shutting down do the same.
 
-It warns with a notification when the guard fires, when it lets go, and when a tick fails.
+It warns with a notification when the guard fires, when it lets go, and when a tick fails. It
+also warns if the power switches between mains and battery 6 or more times in a minute, at most
+once every 10 minutes: unless you're moving the charger around, that's a loose plug or port, and
+at this laptop's current that can get hot.
 `fantray --dry-run` reads and shows everything but writes nothing, so it can sit beside a
 running `fanctl run`. Only one program drives the fans at a time: a real `fantray` and
 `fanctl run` refuse to start while the other is running.

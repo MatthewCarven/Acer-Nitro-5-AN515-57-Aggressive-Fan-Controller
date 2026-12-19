@@ -27,6 +27,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly AcerGamingWmi _wmi;
     private readonly IFanHardware _hardware;
     private readonly WindowsPowerSettings _power = new();
+    private readonly ChargerWatch _charger = new();
     private readonly NotifyIcon _icon;
     private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _tempsLine = InfoLine();
@@ -98,6 +99,7 @@ internal sealed class TrayContext : ApplicationContext
         Show(null);
 
         SystemEvents.SessionEnded += OnSessionEnded;
+        WatchCharger(); // where it starts, before any change
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
         _log.Write($"fantray started{(dryRun ? " (dry run: nothing is written)" : "")}; config: " +
@@ -403,6 +405,20 @@ internal sealed class TrayContext : ApplicationContext
         // The firmware may have reset the fans; the loop doesn't look at their modes every tick.
         if (e.Mode != PowerModes.Suspend)
             _loop.RecheckModes();
+        WatchCharger();
+    }
+
+    private void WatchCharger()
+    {
+        PowerLineStatus line = SystemInformation.PowerStatus.PowerLineStatus;
+        if (line == PowerLineStatus.Unknown || _charger.Observe(line == PowerLineStatus.Online, DateTimeOffset.Now) is not int changes)
+            return;
+        _log.Write($"power: {changes} changes between mains and battery in the last minute; warned");
+        _ui.Post(_ =>
+        {
+            if (!_exiting)
+                Balloon(TrayText.ChargerWarningTitle, TrayText.ChargerWarning(changes), ToolTipIcon.Warning);
+        }, null);
     }
 
     // ---- helpers ----

@@ -682,14 +682,37 @@ and one didn't compile. A new test covers the first, and all nine are now caught
 | no fantray (40 s) | none |
 | fixed fantray (60 s) | none, but for 5 between 18 and 23 s, of 3 to 11 ms |
 
-Those 5 line up with the log: the laptop flipped between mains and battery 5 times at
-17:16:21-26. Each flip also asks the loop for one mode check (5.8 ms), and 11 ms is more than
+Those 5 line up with Matthew plugging the charger in at 17:16:21-26 (3 changes of power source,
+5 reports of it). Each report also asks the loop for one mode check (5.8 ms), and 11 ms is more than
 that, so at least part of it is probably the firmware handling the change. Not separated.
 
 A 40 s interrupt trace (xperf) with the fixed fantray running: 6 of 32,106 DPCs took over 1 ms,
 none over 2 ms, from ACPI.sys (4), Wdf01000.sys and dxgkrnl.sys. Nothing there like the mode check.
 
-The power source changed 36 times on 19 December, 23 of them between 13:50 and 14:00.
+The power source changed 26 times on 19 December by Windows' record, 18 of them between 13:50 and
+14:00. (fantray's log has more lines than that, because Windows reports the same source twice.)
 
 **The microphone: clean so far, not confirmed.** Matthew first said "No, it's clean", then "So
 far anyways i'm yet to test properly". v0.2.1 and earlier still have the check on every tick.
+
+## 2026-12-19 — A warning for a charger that keeps cutting in and out
+
+Matthew asked for a notification when mains and battery cycle "more than like 6" times in a
+minute: fine if he's "messing around with the charger", "but otherwise check the connection". At
+around 10 A "the port is my biggest concern", and he's noticed it before.
+
+Windows logs every change itself (System log, Kernel-Power event 105), so the threshold could be
+checked against 28 August to 19 December, 477 events. The most changes in any one minute:
+- 10 on 19 December at 13:54 (15 changes in 92 s, then 3 more at 13:57);
+- 6 on 23 September at 16:03, with 4 more at 16:35;
+- 3 or 4 in every other burst, plugging in included.
+
+So it warns at **6 or more**, not more than 6, which would have missed September's. `ChargerWatch`
+in Core counts only real changes, and then stays quiet for 10 minutes. fantray feeds it on every
+power event. By the time fantray hears of a change the power may have flipped again, so it saw
+13 of those 15; it would still have warned at 13:54:37, 19 s in.
+
+167 tests, two of them replaying fantray's own log from that day: the bad spell warns once, and
+plugging in at 17:16 doesn't. Nine planted bugs, all caught (one, a text too long for Windows,
+first had to be made really too long). The new build also ran as a dry run. The notification
+itself hasn't been seen on screen yet.

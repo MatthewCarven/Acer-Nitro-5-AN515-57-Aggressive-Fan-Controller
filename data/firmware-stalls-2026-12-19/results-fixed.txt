@@ -1,4 +1,4 @@
-# reads.cs, 60 s, with the fixed fantray (7b07e69) running. Mains/battery flipped 5 times at about 17.5-23 s.
+# reads.cs, 60 s, with the fixed fantray (7b07e69) running. The charger was plugged in at about 17.5-23 s (3 changes of power source).
 
 === passive, 60 s: only fantray running ===
 cpu  0: >100us   42.9/s  >500us  3.42/s  >1ms  0.67/s  longest  11.74 ms

@@ -23,6 +23,13 @@ public static class TrayText
     /// <summary>Windows refuses a notification-area tooltip longer than this.</summary>
     public const int MaxTooltip = 127;
 
+    // Windows cuts a notification's title at 63 characters and its text at 255.
+    public const string ChargerWarningTitle = "The charger keeps cutting in and out";
+
+    public static string ChargerWarning(int changes) =>
+        $"Power switched between mains and battery {changes} times in the last minute. If you're moving the charger " +
+        "around, that's fine. If not, check the plug and the port: a loose connection can get hot.";
+
     public const double WarmFromC = 70;
     public const double HotFromC = 85;
 
