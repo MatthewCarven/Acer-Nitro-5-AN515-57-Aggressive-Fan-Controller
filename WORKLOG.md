@@ -774,3 +774,21 @@ grey, so it's now 2 px. Not yet seen on screen in fantray itself.
 
 Seen in passing: fantray's log has no heat-guard firing in its whole history (since 13 December).
 Under heavy load the CPU holds at 92 °C with both fans at full, just under the guard.
+
+## 2026-12-23 — the graph on screen, and a clipped title
+
+Matthew chose Exit (fans handed back at 07:14:57), and `2d04411` went into `publish` and started
+from its logon task at 07:15:21, `fan.config` untouched. He sent screenshots of the window at all
+three spans: it works, and the log has no errors.
+
+His screenshots showed a mistake that was already in my previews: the patch of background behind
+"heat guard 95 °C" cut off the bottom of the "Temperature (°C)" title. The guard's name now sits
+beside the title, so there's no patch. Also fixed: a guard set above 100 °C (`triggerC` goes up to
+105) had no line, because the axis stopped at 100; the axis now stretches to include it. Both
+checked in off-screen renders. 203 tests pass, but none of them covers the drawing itself.
+
+The real cost, measured on his running fantray for 30 s with the graph open, in processor cycles:
+at most 5.9 ms of CPU a second for all of fantray (0.6% of one core, 0.04% of the machine). The UI
+thread, which draws the graph and updates the icon, is 4.1 ms of that and the fan loop 1.5 ms.
+`TotalProcessorTime` was no use for this: it counts in 15.6 ms ticks and read 0 to 0.5 ms a
+second. The same measurement with the window closed hasn't been made yet.

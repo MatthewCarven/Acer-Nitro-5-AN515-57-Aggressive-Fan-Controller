@@ -140,8 +140,13 @@
       if possible"): "Show graph" in fantray's menu, or double-click the icon. Temperatures and
       fan rpm over 5 min / 15 min / 1 hour, from the readings the loop takes anyway. About 3 ms
       of CPU a redraw, once a second while open; nothing while closed.
-  - [ ] See it in fantray on screen (Matthew): the window, the span buttons, closing and opening
-        it again, and a double-click on the icon.
+  - [x] Installed in `publish` (2d04411) and seen on screen by Matthew, with all three spans
+        (2026-12-23).
+  - [ ] Install the fix for the clipped "Temperature (°C)" title (his copy still has it).
+  - [ ] Not confirmed yet: closing and opening it again, and a double-click on the icon.
+  - [ ] Matthew's `publish/fan.config` has a steeper GPU curve since 2026-12-20 (80% at 60 °C,
+        100% at 62 °C) than the built-in default (60% at 60 °C, 100% at 75 °C). Ask which one
+        the next release should have.
   - [ ] If wanted: a readout under the mouse, the fans' percent beside the rpm, or keeping the
         history across restarts (it starts empty each time now).
 - [ ] Step 4: curve editor in the tray app.

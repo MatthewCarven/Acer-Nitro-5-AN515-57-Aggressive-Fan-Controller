@@ -32,7 +32,6 @@ internal sealed class GraphPainter : IDisposable
     private readonly SolidBrush _gpuBrush = new(GpuColor);
     private readonly SolidBrush _capped = new(Color.FromArgb(0x30, GuardColor));
     private readonly SolidBrush _buttonBack = new(ButtonBack);
-    private readonly SolidBrush _back = new(Back);
 
     public GraphPainter(float scale)
     {
@@ -61,7 +60,6 @@ internal sealed class GraphPainter : IDisposable
         _gpuBrush.Dispose();
         _capped.Dispose();
         _buttonBack.Dispose();
-        _back.Dispose();
     }
 
     /// <param name="readings">Oldest first, from <paramref name="now"/> minus <paramref name="span"/> on.</param>
@@ -119,7 +117,8 @@ internal sealed class GraphPainter : IDisposable
             highest = MaxOf(highest, r.CpuC, r.GpuC);
             fastest = MaxOf(fastest, r.CpuRpm, r.GpuRpm);
         }
-        (float low, float high) = Graph.TemperatureAxis(lowest, highest);
+        // The guard counts as a reading here, or one set above 100 °C would have no line.
+        (float low, float high) = Graph.TemperatureAxis(lowest, Max(highest, (float)(guardC ?? double.NaN)));
         float rpmTop = Graph.RpmAxis(fastest);
 
         // The heat guard's stretches, across both panels, under everything else.
@@ -130,7 +129,7 @@ internal sealed class GraphPainter : IDisposable
             g.FillRectangle(_capped, x0, temps.Top, x1 - x0, fans.Bottom - temps.Top);
         }
 
-        Draw(g, "Temperature (°C)", _small, Muted, left, temps.Top - titleHeight);
+        int titleWidth = Draw(g, "Temperature (°C)", _small, Muted, left, temps.Top - titleHeight);
         Draw(g, "Fan speed (rpm)", _small, Muted, left, fans.Top - titleHeight);
         for (float c = low; c <= high; c += 10)
             Gridline(g, temps, (c - low) / (high - low), c.ToString("0"));
@@ -153,11 +152,8 @@ internal sealed class GraphPainter : IDisposable
         {
             int gy = temps.Bottom - (int)((guard - low) / (high - low) * temps.Height);
             g.DrawLine(_guard, temps.Left, gy, temps.Right, gy);
-            string label = $"heat guard {guard:0} °C";
-            Size text = TextRenderer.MeasureText(g, label, _small, Size.Empty, TextFormatFlags.NoPadding);
-            // On a patch of background, so the 100 °C gridline doesn't run through it.
-            g.FillRectangle(_back, temps.Left + S(2), gy - text.Height - S(2), text.Width + S(4), text.Height + S(1));
-            Draw(g, label, _small, GuardColor, temps.Left + S(4), gy - text.Height - S(1));
+            // Named beside the title: at the line itself, the words would sit on the 100 °C gridline.
+            Draw(g, $"heat guard {guard:0} °C", _small, GuardColor, left + titleWidth + S(14), temps.Top - titleHeight);
         }
 
         if (data.Length == 0)
