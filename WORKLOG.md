@@ -731,3 +731,46 @@ curves, and its `status` read the laptop.
 fantray's log since the update (2026-12-19 17:25, 520 status lines): no errors, nothing changed
 behind its back, no charger warnings. The laptop restarted in between, and the logon task brought
 fantray back 21 s after Windows started (parent svchost, the Schedule service; session 1).
+
+## 2026-12-22 — a graph in fantray
+
+Matthew: "now i am dreaming of a graph over time and temperature and fan speed too", then
+"lightweight if possible". The app he used before used about 7% of the CPU while it was open,
+animating its fans.
+
+"Show graph" in fantray's menu, or a double-click on the icon, opens a window with:
+- the CPU and GPU temperatures on top and both fans' rpm below;
+- the last 5 minutes, 15 minutes or hour;
+- the heat guard's 95 °C as a dashed red line, and red shading where it held turbo off;
+- breaks in the lines where readings stopped for more than 5 s (asleep, failing, starting).
+
+The temperature axis is fixed at 30-100 °C and the fan axis at 0-7,000 rpm (the fastest yet is
+6,666), so nothing jumps as the readings move.
+
+What keeps it light:
+- **It draws what the loop reads anyway**: the smoothed temperatures the fans follow, and the
+  rpm, which comes from `GetGamingSysInfo`, a call that doesn't stop the machine. It asks the
+  firmware for nothing more.
+- **`ReadingHistory` is a fixed ring** of 14,400 readings: an hour at the fastest interval, two
+  at the default. About 575 KB, and recording a tick allocates nothing.
+- **The window redraws once a second, only while it's showing.** Closing it hides it and stops
+  its timer, and it keeps its span and size for next time.
+- **Lines come down to one point per pixel column**, so an hour costs no more to draw than five
+  minutes.
+
+Measured with a harness in the scratchpad that draws into a GDI double buffer like the window's
+(760 × 440, an hour of readings):
+- about 3 ms of CPU a redraw: 0.3% of one core, about 0.02% of the machine;
+- text and grid take about 1 ms of that, and the antialiased lines about 2 ms;
+- about 90 KB of short-lived garbage a redraw.
+
+An earlier timing into a plain bitmap said 40 ms. That's because each GDI text call there copies
+the whole bitmap, which the window doesn't do.
+
+203 tests (36 new) cover the history and the graph's arithmetic (columns, gaps, guard stretches,
+axes). 15 planted bugs were all caught. It was rendered off-screen at 100% and 150%, at the
+smallest window size, and empty. The guard line first came out 1 px with short dashes and looked
+grey, so it's now 2 px. Not yet seen on screen in fantray itself.
+
+Seen in passing: fantray's log has no heat-guard firing in its whole history (since 13 December).
+Under heavy load the CPU holds at 92 °C with both fans at full, just under the guard.

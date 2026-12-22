@@ -28,6 +28,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly IFanHardware _hardware;
     private readonly WindowsPowerSettings _power = new();
     private readonly ChargerWatch _charger = new();
+    private readonly ReadingHistory _history = new();
     private readonly NotifyIcon _icon;
     private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _tempsLine = InfoLine();
@@ -50,6 +51,7 @@ internal sealed class TrayContext : ApplicationContext
     private Snapshot? _latest;
     private int _postPending;
     private Snapshot? _shown;
+    private GraphForm? _graph;
     private IntPtr _iconHandle;
     private string _iconKey = "";
     private DateTime _nextStatusLog = DateTime.MinValue;
@@ -79,6 +81,7 @@ internal sealed class TrayContext : ApplicationContext
         _menu.Items.AddRange(
         [
             _tempsLine, _fansLine, _turboLine,
+            new ToolStripMenuItem("Show &graph", null, (_, _) => ShowGraph()),
             new ToolStripSeparator(),
             _curves, _firmwareAuto, _max,
             new ToolStripSeparator(),
@@ -96,6 +99,7 @@ internal sealed class TrayContext : ApplicationContext
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
         _icon = new NotifyIcon { ContextMenuStrip = _menu, Text = "fantray: starting", Visible = true };
+        _icon.DoubleClick += (_, _) => ShowGraph();
         Show(null);
 
         SystemEvents.SessionEnded += OnSessionEnded;
@@ -119,6 +123,7 @@ internal sealed class TrayContext : ApplicationContext
             _stop.Cancel();
             _thread.Join(TimeSpan.FromSeconds(5));
             ReleaseFans(); // in case nothing else did
+            _graph?.Dispose();
             _icon.Visible = false;
             _icon.Dispose();
             _menu.Dispose();
@@ -145,6 +150,7 @@ internal sealed class TrayContext : ApplicationContext
                     interval = _config.IntervalMs;
                     result = _loop.Tick();
                 }
+                _history.Add(Reading.From(result)); // for the graph: one small entry, nothing allocated
                 Publish(new Snapshot(result, ReadTurbo()));
             }
             catch (Exception ex)
@@ -319,6 +325,29 @@ internal sealed class TrayContext : ApplicationContext
         RefreshStartup();
     }
 
+    private void ShowGraph()
+    {
+        if (_exiting)
+            return;
+        if (_graph is null || _graph.IsDisposed)
+            _graph = new GraphForm(_history);
+        SetUpGraph();
+        if (!_graph.Visible)
+            _graph.Show();
+        if (_graph.WindowState == FormWindowState.Minimized)
+            _graph.WindowState = FormWindowState.Normal;
+        _graph.Activate();
+    }
+
+    /// <summary>What the graph takes from the config: the heat guard's line, and how long a wait is a gap.</summary>
+    private void SetUpGraph()
+    {
+        if (_graph is null)
+            return;
+        _graph.Configure(_config.TurboCap.Enabled ? _config.TurboCap.TriggerC : null,
+            TimeSpan.FromMilliseconds(Math.Max(5000, 3 * _config.IntervalMs)));
+    }
+
     private void OpenConfig()
     {
         try
@@ -358,6 +387,7 @@ internal sealed class TrayContext : ApplicationContext
             OpenGpuIfWanted();
             _loop = NewLoop();
         }
+        SetUpGraph();
         _log.Write($"config reloaded from {_configPath}");
         Balloon("Config reloaded", "The new curves take over in a few seconds.", ToolTipIcon.Info);
     }
@@ -370,6 +400,7 @@ internal sealed class TrayContext : ApplicationContext
         _stop.Cancel();
         _thread.Join(TimeSpan.FromSeconds(5));
         ReleaseFans();
+        _graph?.CloseForGood();
         _icon.Visible = false;
         _log.Write("fantray stopped");
         ExitThread();

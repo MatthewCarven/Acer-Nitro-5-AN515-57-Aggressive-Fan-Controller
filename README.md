@@ -60,6 +60,12 @@ back to the firmware.
 
 Hover for the mode, temperatures, fans and turbo. Right-click for:
 
+- **Show graph** (or double-click the icon). CPU and GPU temperatures over the last 5 minutes,
+  15 minutes or hour, with both fans' speeds underneath. The 95 °C heat guard is the dashed red line,
+  and red shading marks when it had turbo off. A break in a line means there were no readings
+  then (asleep, say). It draws the readings fantray takes anyway, so it asks the firmware for
+  nothing more. It redraws once a second while it's open, for about 3 ms of CPU each time, and
+  nothing runs once it's closed.
 - **Fans: curves / firmware auto / max (100%).** In every mode the sensors keep being read, and
   the 95 °C guard still applies.
 - **Turbo boost.** Untick it to switch turbo off by hand (the same hold as

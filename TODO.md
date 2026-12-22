@@ -136,6 +136,14 @@
       more times in a minute (`ChargerWatch`). Installed in `publish` (29b7fb6) the same day.
   - [ ] See a real one: flick the charger's wall switch off and on 3 times in a
         minute (not the plug in the laptop's port, which is the part he's worried about).
+- [x] Graph (Matthew, 2026-12-22: "a graph over time and temperature and fan speed", "lightweight
+      if possible"): "Show graph" in fantray's menu, or double-click the icon. Temperatures and
+      fan rpm over 5 min / 15 min / 1 hour, from the readings the loop takes anyway. About 3 ms
+      of CPU a redraw, once a second while open; nothing while closed.
+  - [ ] See it in fantray on screen (Matthew): the window, the span buttons, closing and opening
+        it again, and a double-click on the icon.
+  - [ ] If wanted: a readout under the mouse, the fans' percent beside the rpm, or keeping the
+        history across restarts (it starts empty each time now).
 - [ ] Step 4: curve editor in the tray app.
 - [ ] GPU temperature: find out whether NVML polling wakes the dGPU from Optimus sleep
       (battery). If it does, find a way to check that it's asleep without waking it, and skip
