@@ -57,6 +57,7 @@ internal sealed class TrayContext : ApplicationContext
     private string _iconKey = "";
     private DateTime _nextStatusLog = DateTime.MinValue;
     private bool _exiting;
+    private bool _disposed;
 
     /// <param name="startupArgs">What the logon task passes, so a start with Windows runs this same setup.</param>
     public TrayContext(string configPath, bool dryRun, FileLog log, IReadOnlyList<string> startupArgs)
@@ -118,8 +119,10 @@ internal sealed class TrayContext : ApplicationContext
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        // It comes twice: WinForms disposes the context when its message loop ends, then Program's using does.
+        if (disposing && !_disposed)
         {
+            _disposed = true;
             SystemEvents.SessionEnded -= OnSessionEnded;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;

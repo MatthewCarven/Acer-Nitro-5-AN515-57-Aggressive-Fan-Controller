@@ -135,7 +135,8 @@
   - [x] Released in `v0.2.2` (Matthew, 2026-12-20).
   - [ ] `SetGamingFanBehavior` stops every core too, twice. It runs when a fan goes between auto
         and custom (seen 13 times in 960 one-minute samples). If that's still audible, hold
-        custom 0% instead of going back to auto; it should be the same speed (H1).
+        custom 0% instead of going back to auto; it should be the same speed (H1). The 65% minimum
+        never goes to auto either, so it avoids these too.
 - [x] Charger warning (Matthew, 2026-12-19): a notification when mains and battery cycle 6 or
       more times in a minute (`ChargerWatch`). Installed in `publish` (29b7fb6) the same day.
   - [ ] See a real one: flick the charger's wall switch off and on 3 times in a
@@ -153,6 +154,12 @@
   - [x] Released in `v0.3.0` (Matthew, 2026-12-24).
   - [ ] If wanted: a readout under the mouse, the fans' percent beside the rpm, or keeping the
         history across restarts (it starts empty each time now).
+- [x] Minimum fan speed (Matthew, 2026-12-24: "65% minimum fan speed on the right click menu"):
+      "Fans: curves, minimum 65%", beside the other fan choices.
+  - [ ] Install it in `publish` (Matthew chooses Exit first) and see 65% on the real fans.
+  - [ ] Release it, with the fix below. Needs Matthew's OK.
+- [x] **Bug: fantray crashed at every Exit** (found 2026-12-24 in Windows' event log, there since at
+      least 2026-12-19). The clean-up ran twice. The fans and turbo were already handed back by then.
 - [ ] Step 4: curve editor in the tray app.
 - [ ] GPU temperature: find out whether NVML polling wakes the dGPU from Optimus sleep
       (battery). If it does, find a way to check that it's asleep without waking it, and skip

@@ -848,3 +848,28 @@ Checked: the three files downloaded without signing in, both checksums match, bo
 `0.3.0+92d6bb6`, "latest" points to v0.3.0, the downloaded `fanctl config` has the same curves as
 Matthew's `fan.config`, and its `status` read the laptop. The downloaded `fantray.exe` wasn't
 started.
+
+## 2026-12-24 — a 65% minimum in the menu; a crash at Exit
+
+Matthew: "65% minimum fan speed on the right click menu please". It's a fourth choice in the fan
+list, "Fans: curves, minimum 65%". Each fan runs at its curve's percent or 65%, whichever is more,
+and a fan its curve would leave on auto runs at 65% too. A choice rather than a separate tick, so
+it can't be combined with "firmware auto" or "max", where it would mean nothing. The curves keep
+their own state underneath, and the 95 °C guard and the fail-safe still come first. Like the other
+choices, it isn't remembered: fantray starts on the plain curves.
+
+In fantray's log, 65% has been about 4,500 rpm on the CPU fan and 5,200-5,600 on the GPU fan. It's
+a percent of the way from auto's current speed to the maximum, as everywhere else.
+
+While it's on, the fans never switch between auto and custom, so there are none of the
+`SetGamingFanBehavior` stops that can make a USB microphone skip.
+
+Checked: 214 tests (11 new); seven planted bugs, all caught; and the real tray app as a dry run on
+the real sensors, clicking the menu's own entries (16% and 19% on the curves, 65% and 65% with the
+minimum, and back). Not yet tried with real writes.
+
+**The crash.** That dry run died at Exit with an ObjectDisposedException. Windows' event log has the
+same crash for fantray at every Exit since 2026-12-19: WinForms disposes the ApplicationContext when
+its message loop ends, then Program's `using` disposes it again. It came after "fantray stopped", so
+the fans and turbo had already been handed back. The second clean-up is now skipped, and the same dry
+run exits with code 0. No unit test covers it: the tray project has none.
