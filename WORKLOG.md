@@ -881,3 +881,13 @@ crashed that one last time), `4a9bf28` went into `publish` and started from its 
 Matthew switched the minimum on at 20:43:18. At 20:44:10, with the CPU at 46 °C and the GPU at
 45 °C, both fans were at 65%: 4,225 rpm on the CPU fan and 5,263 on the GPU fan. (At 20:41:57, on
 the plain curves and 49 °C, they were at 20% and 22%: 2,654 and 3,409 rpm.)
+
+## 2026-12-24 — v0.4.0 released
+
+Matthew: "Publish v0.4.0". It has the 65% minimum and the Exit fix. Tagged on `fb11ff3`; the release
+run (51558592406) took 1 m 33 s.
+
+Checked: the three files downloaded without signing in, both checksums match, both exes report
+`0.4.0+fb11ff3`, "latest" points to v0.4.0, the downloaded `fanctl config` has the same curves as
+Matthew's `fan.config`, and its `status` read the laptop, with both fans at 65% on the minimum. The
+downloaded `fantray.exe` wasn't started. The installed fantray (`4a9bf28`) has the same code.

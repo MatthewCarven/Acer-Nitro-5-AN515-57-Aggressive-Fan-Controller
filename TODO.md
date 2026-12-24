@@ -109,6 +109,8 @@
         checked anonymously.
   - [x] `v0.3.0` (Matthew, 2026-12-24): the graph, and Matthew's newest curves as the defaults.
         Downloads checked anonymously. The notes now open with "What's new": rewrite it each time.
+  - [x] `v0.4.0` (Matthew, 2026-12-24): the 65% minimum and the Exit fix. Downloads checked
+        anonymously.
   - [ ] Code signing, so SmartScreen stops warning (costs money: a certificate or Azure
         Trusted Signing). Until then the notes explain "More info → Run anyway".
 - [x] Step 3, start at logon (Matthew, 2026-12-17: "start with windows please"): the logon
@@ -159,7 +161,7 @@
   - [x] Installed in `publish` (4a9bf28, 2026-12-24).
   - [x] Seen on the real fans (2026-12-24 20:44): 4,225 and 5,263 rpm, with the CPU at 46 °C.
   - [ ] See a clean Exit in Windows' event log at the next one.
-  - [ ] Release it, with the fix below. Needs Matthew's OK.
+  - [x] Released in `v0.4.0`, with the fix below (Matthew, 2026-12-24).
 - [x] **Bug: fantray crashed at every Exit** (found 2026-12-24 in Windows' event log, there since at
       least 2026-12-19). The clean-up ran twice. The fans and turbo were already handed back by then.
 - [ ] Step 4: curve editor in the tray app.
