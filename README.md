@@ -67,7 +67,7 @@ Hover for the mode, temperatures, fans and turbo. Right-click for:
   nothing more. It redraws once a second while it's open, for about 3 ms of CPU each time, and
   nothing runs once it's closed.
 - **Fans: curves / curves, minimum 65% / firmware auto / max (100%).** With the minimum, each fan
-  follows its curve but never drops under 65%, and never goes back to auto: about 4,500 rpm for the
+  follows its curve but never drops under 65%, and never goes back to auto: 4,200-4,500 rpm for the
   CPU fan and 5,200-5,600 for the GPU fan on this laptop. In every mode the sensors keep being
   read, and the 95 °C guard still applies. fantray always starts on the plain curves.
 - **Turbo boost.** Untick it to switch turbo off by hand (the same hold as

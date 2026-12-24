@@ -157,7 +157,8 @@
 - [x] Minimum fan speed (Matthew, 2026-12-24: "65% minimum fan speed on the right click menu"):
       "Fans: curves, minimum 65%", beside the other fan choices.
   - [x] Installed in `publish` (4a9bf28, 2026-12-24).
-  - [ ] See 65% on the real fans, and a clean Exit in Windows' event log at the next one.
+  - [x] Seen on the real fans (2026-12-24 20:44): 4,225 and 5,263 rpm, with the CPU at 46 °C.
+  - [ ] See a clean Exit in Windows' event log at the next one.
   - [ ] Release it, with the fix below. Needs Matthew's OK.
 - [x] **Bug: fantray crashed at every Exit** (found 2026-12-24 in Windows' event log, there since at
       least 2026-12-19). The clean-up ran twice. The fans and turbo were already handed back by then.
