@@ -1,3 +1,18 @@
+## What's new in v0.3.0
+
+- **A graph.** **Show graph** in fantray's menu, or a double-click on its icon, shows the CPU and
+  GPU temperatures and both fans' speeds over the last 5 minutes, 15 minutes or hour. It asks the
+  firmware for nothing extra. With it open, all of fantray took about 0.04% of the processor on
+  the laptop it was made on.
+- **Louder default curves.** Both fans now speed up sooner. The GPU fan reaches 100% when the GPU
+  is at 60 °C (it was 75 °C), so expect to hear it in games. For less noise, choose
+  **Open config** in the menu, raise the temperatures in the first `gpuFan` rule, save, then
+  choose **Reload config**.
+
+**Updating:** choose **Exit** in fantray's menu, replace the exe, and start it again. If there's
+a `fan.config` beside it, that's kept, so your curves stay as they are; to get the new ones,
+rename it first. If you never opened the config, you'll have the new curves straight away.
+
 ## Download
 
 - **fantray.exe**: the tray app. Put it in a folder of its own (it keeps its `fan.config` there)

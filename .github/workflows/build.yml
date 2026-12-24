@@ -1,6 +1,7 @@
 # Builds and tests every push and pull request, and keeps the two exes as a run artifact.
 # A version tag (git tag v0.1.0 && git push origin v0.1.0) also makes a GitHub Release with them,
-# which anyone can download without an account or a .NET install.
+# which anyone can download without an account or a .NET install. The release's text is
+# .github/release-notes.md: rewrite its "What's new" before tagging.
 name: build
 
 on:
