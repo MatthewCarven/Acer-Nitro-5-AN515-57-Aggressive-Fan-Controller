@@ -833,3 +833,18 @@ Matthew's `publish/fan.config` (last changed 2026-12-23 10:02), compared key by 
 They're louder: the GPU fan is flat out once the GPU reaches 60 °C, which any game will do. The
 config's comments say so, and say how to soften it. The test now pins every point of all three
 curves; the old version of it failed on the change, as it should. 203 tests pass. Not released.
+
+## 2026-12-24 — v0.3.0 released
+
+Matthew: "Publish v0.3.0". It has the graph, the title fix and the new default curves. Tagged on
+`92d6bb6`; the release run (51517572356) took 1 m 34 s.
+
+The release page used to say the same thing every time. It now opens with "What's new", because
+the curves are louder: it gives the 60 °C, how to soften it, and what updating does. A `fan.config`
+beside the exe is kept, so its curves stay. fantray only writes one when "Open config" is chosen,
+so anyone who never did gets the new curves at once.
+
+Checked: the three files downloaded without signing in, both checksums match, both exes report
+`0.3.0+92d6bb6`, "latest" points to v0.3.0, the downloaded `fanctl config` has the same curves as
+Matthew's `fan.config`, and its `status` read the laptop. The downloaded `fantray.exe` wasn't
+started.

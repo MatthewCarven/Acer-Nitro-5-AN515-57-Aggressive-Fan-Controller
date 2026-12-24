@@ -107,6 +107,8 @@
   - [x] `v0.2.1` (Matthew, 2026-12-17): those curves. Downloads checked anonymously.
   - [x] `v0.2.2` (Matthew, 2026-12-20): the microphone fix and the charger warning. Downloads
         checked anonymously.
+  - [x] `v0.3.0` (Matthew, 2026-12-24): the graph, and Matthew's newest curves as the defaults.
+        Downloads checked anonymously. The notes now open with "What's new": rewrite it each time.
   - [ ] Code signing, so SmartScreen stops warning (costs money: a certificate or Azure
         Trusted Signing). Until then the notes explain "More info → Run anyway".
 - [x] Step 3, start at logon (Matthew, 2026-12-17: "start with windows please"): the logon
@@ -148,7 +150,7 @@
   - [ ] Not confirmed yet: closing and opening it again, and a double-click on the icon.
   - [x] Matthew's curves of 2026-12-23, tuned with the graph, are the built-in defaults
         (2026-12-24: "we might adobt the new defaults").
-  - [ ] Release the graph, those curves and the title fix. Needs Matthew's OK.
+  - [x] Released in `v0.3.0` (Matthew, 2026-12-24).
   - [ ] If wanted: a readout under the mouse, the fans' percent beside the rpm, or keeping the
         history across restarts (it starts empty each time now).
 - [ ] Step 4: curve editor in the tray app.
