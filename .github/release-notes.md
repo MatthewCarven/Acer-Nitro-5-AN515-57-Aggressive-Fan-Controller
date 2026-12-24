@@ -1,17 +1,16 @@
-## What's new in v0.3.0
+## What's new in v0.4.0
 
-- **A graph.** **Show graph** in fantray's menu, or a double-click on its icon, shows the CPU and
-  GPU temperatures and both fans' speeds over the last 5 minutes, 15 minutes or hour. It asks the
-  firmware for nothing extra. With it open, all of fantray took about 0.04% of the processor on
-  the laptop it was made on.
-- **Louder default curves.** Both fans now speed up sooner. The GPU fan reaches 100% when the GPU
-  is at 60 °C (it was 75 °C), so expect to hear it in games. For less noise, choose
-  **Open config** in the menu, raise the temperatures in the first `gpuFan` rule, save, then
-  choose **Reload config**.
+- **A 65% minimum.** **Fans: curves, minimum 65%** in fantray's menu keeps both fans at 65% or
+  more, and they still follow your curves above that. Choose **Fans: curves** to go back. fantray
+  starts on the plain curves each time.
+- **Fixed: fantray crashed when you chose Exit.** It did no harm, because the fans and turbo had
+  already been handed back by then, but it left an error in Windows' event log each time.
 
 **Updating:** choose **Exit** in fantray's menu, replace the exe, and start it again. If there's
-a `fan.config` beside it, that's kept, so your curves stay as they are; to get the new ones,
-rename it first. If you never opened the config, you'll have the new curves straight away.
+a `fan.config` beside it, that's kept, so your curves stay as they are.
+
+**Coming from v0.2.2 or older?** v0.3.0 added a graph and made the default curves louder: see
+[its notes](https://github.com/MatthewCarven/Acer-Nitro-5-AN515-57-Aggressive-Fan-Controller/releases/tag/v0.3.0).
 
 ## Download
 
