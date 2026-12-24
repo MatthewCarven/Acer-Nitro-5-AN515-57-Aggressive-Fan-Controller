@@ -873,3 +873,7 @@ same crash for fantray at every Exit since 2026-12-19: WinForms disposes the App
 its message loop ends, then Program's `using` disposes it again. It came after "fantray stopped", so
 the fans and turbo had already been handed back. The second clean-up is now skipped, and the same dry
 run exits with code 0. No unit test covers it: the tray project has none.
+
+Installed the same evening: Matthew chose Exit (fans handed back at 20:42:48, and the old build
+crashed that one last time), `4a9bf28` went into `publish` and started from its logon task at
+20:43:05, `fan.config` untouched.

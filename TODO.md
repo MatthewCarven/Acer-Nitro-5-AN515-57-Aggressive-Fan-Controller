@@ -156,7 +156,8 @@
         history across restarts (it starts empty each time now).
 - [x] Minimum fan speed (Matthew, 2026-12-24: "65% minimum fan speed on the right click menu"):
       "Fans: curves, minimum 65%", beside the other fan choices.
-  - [ ] Install it in `publish` (Matthew chooses Exit first) and see 65% on the real fans.
+  - [x] Installed in `publish` (4a9bf28, 2026-12-24).
+  - [ ] See 65% on the real fans, and a clean Exit in Windows' event log at the next one.
   - [ ] Release it, with the fix below. Needs Matthew's OK.
 - [x] **Bug: fantray crashed at every Exit** (found 2026-12-24 in Windows' event log, there since at
       least 2026-12-19). The clean-up ran twice. The fans and turbo were already handed back by then.
