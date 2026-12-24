@@ -6,6 +6,11 @@ public enum ControlMode
     /// <summary>The curves in the config (the default).</summary>
     Curves,
 
+    /// <summary>
+    /// The curves, but neither fan ever below <see cref="FanControlLoop.MinimumPercent"/>, nor on auto.
+    /// </summary>
+    CurvesWithMinimum,
+
     /// <summary>Both fans at 100% custom (the tested path, not the firmware's own max mode).</summary>
     Max,
 

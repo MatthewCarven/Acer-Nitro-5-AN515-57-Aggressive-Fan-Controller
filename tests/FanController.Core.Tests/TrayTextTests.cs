@@ -50,6 +50,10 @@ public class TrayTextTests
     }
 
     [Fact]
+    public void The_minimum_is_named_in_the_tooltip() =>
+        Assert.StartsWith("fantray: curves, min 65%\n", TrayText.Tooltip(Tick(), ControlMode.CurvesWithMinimum, On, false));
+
+    [Fact]
     public void A_fan_on_auto_says_so()
     {
         string text = TrayText.Tooltip(Tick(cpuPct: null, gpuPct: null), ControlMode.FirmwareAuto, On, false);

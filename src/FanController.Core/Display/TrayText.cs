@@ -36,6 +36,7 @@ public static class TrayText
     public static string Describe(ControlMode mode) => mode switch
     {
         ControlMode.Curves => "curves",
+        ControlMode.CurvesWithMinimum => $"curves, min {FanControlLoop.MinimumPercent}%",
         ControlMode.Max => "max (100%)",
         ControlMode.FirmwareAuto => "firmware auto",
         _ => mode.ToString(),

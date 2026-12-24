@@ -35,6 +35,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem _fansLine = InfoLine();
     private readonly ToolStripMenuItem _turboLine = InfoLine();
     private readonly ToolStripMenuItem _curves;
+    private readonly ToolStripMenuItem _minimum;
     private readonly ToolStripMenuItem _firmwareAuto;
     private readonly ToolStripMenuItem _max;
     private readonly ToolStripMenuItem _turbo;
@@ -71,6 +72,8 @@ internal sealed class TrayContext : ApplicationContext
         _loop = NewLoop();
 
         _curves = new ToolStripMenuItem("Fans: &curves (fan.config)", null, (_, _) => SetMode(ControlMode.Curves));
+        _minimum = new ToolStripMenuItem($"Fans: curves, mi&nimum {FanControlLoop.MinimumPercent}%", null,
+            (_, _) => SetMode(ControlMode.CurvesWithMinimum));
         _firmwareAuto = new ToolStripMenuItem("Fans: &firmware auto", null, (_, _) => SetMode(ControlMode.FirmwareAuto));
         _max = new ToolStripMenuItem("Fans: &max (100%)", null, (_, _) => SetMode(ControlMode.Max));
         _turbo = new ToolStripMenuItem("&Turbo boost", null, (_, _) => ToggleTurbo()) { Checked = true };
@@ -83,7 +86,7 @@ internal sealed class TrayContext : ApplicationContext
             _tempsLine, _fansLine, _turboLine,
             new ToolStripMenuItem("Show &graph", null, (_, _) => ShowGraph()),
             new ToolStripSeparator(),
-            _curves, _firmwareAuto, _max,
+            _curves, _minimum, _firmwareAuto, _max,
             new ToolStripSeparator(),
             _turbo,
             new ToolStripSeparator(),
@@ -251,6 +254,7 @@ internal sealed class TrayContext : ApplicationContext
     private void UpdateModeChecks()
     {
         _curves.Checked = _mode == ControlMode.Curves;
+        _minimum.Checked = _mode == ControlMode.CurvesWithMinimum;
         _firmwareAuto.Checked = _mode == ControlMode.FirmwareAuto;
         _max.Checked = _mode == ControlMode.Max;
     }

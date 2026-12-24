@@ -98,6 +98,83 @@ public class FanControlLoopTests
         Assert.Equal(100, _hardware.Speeds[Fan.Gpu]);
     }
 
+    [Theory]
+    [InlineData(60, 55, 65, 65)]   // both curves would leave their fan on auto
+    [InlineData(82, 72, 65, 65)]   // both ask for 52%
+    [InlineData(88, 55, 88, 65)]   // each fan on its own: the CPU's curve is above the minimum
+    [InlineData(60, 78, 65, 88)]
+    [InlineData(95, 85, 100, 100)]
+    public void With_the_minimum_each_fan_follows_its_curve_but_never_under_65(int cpuC, int gpuC, int cpuFan, int gpuFan)
+    {
+        _hardware.CpuTemperature = cpuC;
+        _gpu.Celsius = gpuC;
+        _loop.Mode = ControlMode.CurvesWithMinimum;
+
+        TickResult r = _loop.Tick();
+
+        Assert.Equal((cpuFan, gpuFan), (r.CpuPercent, r.GpuPercent));
+        Assert.Equal((FanMode.Custom, FanMode.Custom), _hardware.Modes);
+        Assert.Equal((cpuFan, gpuFan), (_hardware.Speeds[Fan.Cpu], _hardware.Speeds[Fan.Gpu]));
+    }
+
+    [Fact]
+    public void The_minimum_holds_for_the_gpu_fan_when_the_gpu_cannot_be_read()
+    {
+        _gpu.Celsius = null;
+        _loop.Mode = ControlMode.CurvesWithMinimum;
+        Assert.Equal(65, _loop.Tick().GpuPercent);
+        Assert.Equal((FanMode.Custom, FanMode.Custom), _hardware.Modes);
+    }
+
+    [Fact]
+    public void Cooling_down_under_the_minimum_writes_nothing_more()
+    {
+        _hardware.CpuTemperature = 82;
+        _loop.Mode = ControlMode.CurvesWithMinimum;
+        _loop.Tick();
+        _hardware.Writes.Clear();
+        foreach (int c in new[] { 79, 70, 45, 81, 60 }) // on plain curves this goes to auto and back
+        {
+            _hardware.CpuTemperature = c;
+            _loop.Tick();
+        }
+        Assert.Empty(_hardware.Writes);
+    }
+
+    [Fact]
+    public void Leaving_the_minimum_the_plain_curves_take_over()
+    {
+        _loop.Mode = ControlMode.CurvesWithMinimum;
+        _loop.Tick();
+        _loop.Mode = ControlMode.Curves;
+        TickResult r = _loop.Tick();
+        Assert.Equal((null, null), (r.CpuPercent, r.GpuPercent));
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+    }
+
+    [Fact]
+    public void With_the_minimum_a_failed_sensor_still_hands_the_fans_back()
+    {
+        _loop.Mode = ControlMode.CurvesWithMinimum;
+        _loop.Tick();
+        _hardware.ReadFailure = new FanHardwareException("no");
+        Assert.NotNull(_loop.Tick().Error);
+        Assert.Equal((FanMode.Auto, FanMode.Auto), _hardware.Modes);
+    }
+
+    [Fact]
+    public void The_heat_guard_overrides_the_minimum()
+    {
+        FanControlLoop loop = LoopWithTurbo(new FakeTurbo());
+        loop.Mode = ControlMode.CurvesWithMinimum;
+        _hardware.CpuTemperature = 96;
+        TickResult r = loop.Tick();
+        for (int i = 0; i < 10 && !r.TurboCapped; i++)
+            r = loop.Tick();
+        Assert.True(r.TurboCapped);
+        Assert.Equal((100, 100), (r.CpuPercent, r.GpuPercent));
+    }
+
     [Fact]
     public void Firmware_auto_mode_hands_both_fans_to_the_firmware_but_keeps_reading()
     {

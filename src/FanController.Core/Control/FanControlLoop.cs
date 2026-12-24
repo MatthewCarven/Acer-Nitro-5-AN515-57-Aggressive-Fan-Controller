@@ -43,6 +43,9 @@ public sealed class FanControlLoop
     /// <summary>Five minutes at the default interval.</summary>
     public const int DefaultModeCheckTicks = 600;
 
+    /// <summary>The least either fan runs at in <see cref="ControlMode.CurvesWithMinimum"/> (Matthew, 2026-12-24).</summary>
+    public const int MinimumPercent = 65;
+
     private static readonly IReadOnlyDictionary<Sensor, double> NoTemperatures = new Dictionary<Sensor, double>();
 
     private readonly IFanHardware _hardware;
@@ -159,6 +162,11 @@ public sealed class FanControlLoop
             int? gpuPercent = _gpuFan.Update(temperatures);
             switch (_mode)
             {
+                case ControlMode.CurvesWithMinimum:
+                    // A fan its curve would leave on auto (null) runs at the minimum too.
+                    cpuPercent = Math.Max(cpuPercent ?? 0, MinimumPercent);
+                    gpuPercent = Math.Max(gpuPercent ?? 0, MinimumPercent);
+                    break;
                 case ControlMode.Max:
                     cpuPercent = 100;
                     gpuPercent = 100;
