@@ -818,3 +818,18 @@ temperature was read throughout. The one flaw is a needless warning on waking (i
 Otherwise 1,875 status lines since the graph went in, with no other errors and no charger
 warnings. Matthew reloaded the config ten times on the 23rd, between 08:03 and 10:02, tuning his
 curves; they no longer match the built-in ones (in the TODO).
+
+### New default curves
+
+Matthew: "yeah about that we might adobt the new defaults". The built-in curves are now the ones in
+Matthew's `publish/fan.config` (last changed 2026-12-23 10:02), compared key by key:
+
+| | before | now |
+|---|---|---|
+| CPU fan, by CPU | 30% at 60 °C, 40% at 70, 50% at 77 | 40% at 60 °C, 50% at 70, 60% at 77 |
+| GPU fan, by GPU | 20% at 55 °C, 60% at 60, 100% at 75 | 40% at 55 °C, 80% at 58, 100% at 60 |
+| GPU fan, by CPU | from 30% at 65 °C to 90% at 88 | from 0% at 45 °C to 40% at 60, 80% at 90, 100% at 92 |
+
+They're louder: the GPU fan is flat out once the GPU reaches 60 °C, which any game will do. The
+config's comments say so, and say how to soften it. The test now pins every point of all three
+curves; the old version of it failed on the change, as it should. 203 tests pass. Not released.

@@ -146,10 +146,9 @@
         (2026-12-23).
   - [x] Installed the fix for the clipped "Temperature (°C)" title (c1b8e76, 2026-12-24).
   - [ ] Not confirmed yet: closing and opening it again, and a double-click on the icon.
-  - [ ] Matthew's `publish/fan.config` has moved on from the built-in defaults (last changed
-        2026-12-23 10:02): the GPU fan reaches 80% at 58 °C and 100% at 60 °C (built in: 60% at
-        60 °C, 100% at 75 °C), and the CPU fan is 10% higher from 60 to 77 °C. Ask which
-        curves the next release should have.
+  - [x] Matthew's curves of 2026-12-23, tuned with the graph, are the built-in defaults
+        (2026-12-24: "we might adobt the new defaults").
+  - [ ] Release the graph, those curves and the title fix. Needs Matthew's OK.
   - [ ] If wanted: a readout under the mouse, the fans' percent beside the rpm, or keeping the
         history across restarts (it starts empty each time now).
 - [ ] Step 4: curve editor in the tray app.

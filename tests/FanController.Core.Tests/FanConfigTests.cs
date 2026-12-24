@@ -17,22 +17,21 @@ public class FanConfigTests
         FanPolicy gpu = config.BuildPolicy(Fan.Gpu);
         Assert.Single(cpu.Rules);
         Assert.Equal([Sensor.Gpu, Sensor.Cpu], gpu.Rules.Select(r => r.Sensor));
-        // Matthew's curve: auto below 40 °C, then a gentle climb to 100% at 90.
-        FanCurve curve = cpu.Rules[0].Curve;
-        Assert.Null(curve.Evaluate(39));
-        Assert.Equal(0, curve.Evaluate(40));
-        Assert.Equal(35, curve.Evaluate(65));
-        Assert.Equal(100, curve.Evaluate(90));
-        // Matthew's GPU curves (2026-12-13): off auto at 50 °C, 100% at 75.
-        FanCurve byGpu = gpu.Rules[0].Curve;
-        Assert.Null(byGpu.Evaluate(49));
-        Assert.Equal(0, byGpu.Evaluate(50));
-        Assert.Equal(40, byGpu.Evaluate(57.5));
-        Assert.Equal(100, byGpu.Evaluate(75));
-        FanCurve byCpu = gpu.Rules[1].Curve;
-        Assert.Null(byCpu.Evaluate(64));
-        Assert.Equal(30, byCpu.Evaluate(65));
-        Assert.Equal(90, byCpu.Evaluate(88));
+        // Matthew's curves, tuned with the graph on 2026-12-23. Each is on auto below its first point.
+        AssertCurve(cpu.Rules[0].Curve, (40, 0), (50, 10), (60, 40), (70, 50), (77, 60), (86, 70), (90, 100));
+        AssertCurve(gpu.Rules[0].Curve, (50, 0), (55, 40), (58, 80), (59, 90), (60, 100));
+        AssertCurve(gpu.Rules[1].Curve, (45, 0), (60, 40), (90, 80), (92, 100));
+    }
+
+    /// <summary>Auto (null) just below the first point, every point as given, halfway between each pair, and the last one held.</summary>
+    private static void AssertCurve(FanCurve curve, params (double C, int Percent)[] points)
+    {
+        Assert.Null(curve.Evaluate(points[0].C - 0.1));
+        foreach ((double c, int percent) in points)
+            Assert.Equal(percent, curve.Evaluate(c));
+        foreach (((double C, int Percent) a, (double C, int Percent) b) in points.Zip(points.Skip(1)))
+            Assert.InRange(curve.Evaluate((a.C + b.C) / 2)!.Value, (a.Percent + b.Percent) / 2.0 - 0.5, (a.Percent + b.Percent) / 2.0 + 0.5);
+        Assert.Equal(points[^1].Percent, curve.Evaluate(points[^1].C + 15));
     }
 
     [Fact]

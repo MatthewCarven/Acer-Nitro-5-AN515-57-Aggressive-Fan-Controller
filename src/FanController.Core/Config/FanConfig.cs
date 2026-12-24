@@ -9,8 +9,9 @@ public sealed class FanConfig
 {
     public const string DefaultJson = """
         {
-          // These defaults are Matthew's own tuning (2026-12-12), which on real use was
-          // "faster on the up, quicker on the down, overall temperature variance lower".
+          // These defaults are Matthew's own tuning, which on real use was "faster on the up,
+          // quicker on the down, overall temperature variance lower". The curves are the ones
+          // tuned with fantray's graph on 2026-12-23.
 
           // How often to read the sensors and update the fans.
           "intervalMs": 500,
@@ -56,16 +57,17 @@ public sealed class FanConfig
           // fan with nothing asked of it goes back to the firmware's own auto curve.
           // A custom percent counts from auto's current speed (0%) up to the fan's maximum
           // (100%), so no curve can run a fan slower than Acer's auto (WORKLOG, 2026-12-12).
-          // Matthew's CPU curve climbs gently from 40 °C, rather than sitting on auto and
-          // then jumping at 80. His GPU curves (2026-12-13) start early too: the GPU fan
-          // leaves auto at 50 °C and reaches 100% at 75 °C.
+          // They put cooling before quiet. The CPU fan climbs from 40 °C, rather than sitting
+          // on auto and then jumping at 80. The GPU fan climbs steeply, to 100% at a GPU
+          // temperature of 60 °C, so expect to hear it in games. For less noise, raise the
+          // temperatures in its first rule.
           "cpuFan": [
-            { "sensor": "cpu", "curve": [[40, 0], [50, 10], [60, 30], [70, 40], [77, 50], [86, 70], [90, 100]] }
+            { "sensor": "cpu", "curve": [[40, 0], [50, 10], [60, 40], [70, 50], [77, 60], [86, 70], [90, 100]] }
           ],
           "gpuFan": [
-            { "sensor": "gpu", "curve": [[50, 0], [55, 20], [60, 60], [65, 70], [70, 85], [75, 100]] },
+            { "sensor": "gpu", "curve": [[50, 0], [55, 40], [58, 80], [59, 90], [60, 100]] },
             // A guess: the GPU fan probably shares heat pipes with the CPU. Tune or remove.
-            { "sensor": "cpu", "curve": [[65, 30], [88, 90]] }
+            { "sensor": "cpu", "curve": [[45, 0], [60, 40], [90, 80], [92, 100]] }
           ]
         }
         """;
