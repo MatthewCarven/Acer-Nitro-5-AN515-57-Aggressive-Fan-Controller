@@ -792,3 +792,29 @@ at most 5.9 ms of CPU a second for all of fantray (0.6% of one core, 0.04% of th
 thread, which draws the graph and updates the icon, is 4.1 ms of that and the fan loop 1.5 ms.
 `TotalProcessorTime` was no use for this: it counts in 15.6 ms ticks and read 0 to 0.5 ms a
 second. The same measurement with the window closed hasn't been made yet.
+
+## 2026-12-24 — the title fix installed; the first real sleep; the graph's cost settled
+
+Matthew chose Exit (fans handed back at 14:41:49). `c1b8e76` went into `publish` and started at
+14:42:07, `fan.config` untouched.
+
+**CPU use**, in processor cycles over 30 s, on his running fantray:
+
+| | UI thread | fan loop | all of fantray |
+|---|---|---|---|
+| graph open (2026-12-23) | 4.1 ms/s | 1.5 ms/s | 5.9 ms/s |
+| graph minimised, a minute after starting | 0.7 ms/s | 1.8 ms/s | 2.6 ms/s |
+
+So the open graph adds about 3.5 ms a second, which agrees with the harness. The graph was found
+minimised at the end of the second run, so it may have been open for the start of it. A run 18 s
+after starting read 17 ms/s, 11 of them on a thread that was gone from the next run: probably
+.NET still compiling. Not measured with the graph closed, but that stops its timer too.
+
+**The first real sleep**, from the log of 2026-12-23. Asleep at 19:35:56, awake at 19:42:03. The
+first CPU reading was 0 °C, so the loop failed safe and handed the fans to auto. At 19:42:08 it
+found the firmware had changed both speeds, set them again, and was back on the curves. The GPU
+temperature was read throughout. The one flaw is a needless warning on waking (in the TODO).
+
+Otherwise 1,875 status lines since the graph went in, with no other errors and no charger
+warnings. Matthew reloaded the config ten times on the 23rd, between 08:03 and 10:02, tuning his
+curves; they no longer match the built-in ones (in the TODO).

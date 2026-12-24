@@ -116,10 +116,12 @@
       Registered and started through the task on the real laptop.
   - [x] Checked at a real start (2026-12-20): Windows started at 02:31:26 and the task had
         fantray running at 02:31:47, in Matthew's session.
-  - [ ] Sleep/resume and AC/battery: fantray now logs "power: going to sleep / woke up /
-        now on AC|battery". After a real sleep, look in the log for "changed behind our back"
-        (the firmware resetting the fans; the loop sets them back on its next tick) and check
-        that the GPU temperature is still read (NVML after resume).
+  - [x] Sleep/resume: seen for real on 2026-12-23 (asleep 19:35:56, awake 19:42:03). The
+        firmware had reset both fans' speeds; the loop had them back on the curves 5 s after
+        waking, and the GPU temperature was still read.
+  - [ ] The first CPU reading after waking was 0 °C, so fantray went to its fail-safe for those 5 s
+        and will have shown "Fans handed back to the firmware". Right to do, but a needless
+        warning: allow a few seconds after waking before saying anything.
 - [x] **USB microphone skips while fantray runs (Matthew, 2026-12-19).** `GetGamingFanBehavior`
       stops every core for ~5.8 ms, and the loop called it every tick. Now it's called only when
       there's a reason to (`modeCheckSeconds`, 300 by default).
@@ -142,11 +144,12 @@
       of CPU a redraw, once a second while open; nothing while closed.
   - [x] Installed in `publish` (2d04411) and seen on screen by Matthew, with all three spans
         (2026-12-23).
-  - [ ] Install the fix for the clipped "Temperature (°C)" title (his copy still has it).
+  - [x] Installed the fix for the clipped "Temperature (°C)" title (c1b8e76, 2026-12-24).
   - [ ] Not confirmed yet: closing and opening it again, and a double-click on the icon.
-  - [ ] Matthew's `publish/fan.config` has a steeper GPU curve since 2026-12-20 (80% at 60 °C,
-        100% at 62 °C) than the built-in default (60% at 60 °C, 100% at 75 °C). Ask which one
-        the next release should have.
+  - [ ] Matthew's `publish/fan.config` has moved on from the built-in defaults (last changed
+        2026-12-23 10:02): the GPU fan reaches 80% at 58 °C and 100% at 60 °C (built in: 60% at
+        60 °C, 100% at 75 °C), and the CPU fan is 10% higher from 60 to 77 °C. Ask which
+        curves the next release should have.
   - [ ] If wanted: a readout under the mouse, the fans' percent beside the rpm, or keeping the
         history across restarts (it starts empty each time now).
 - [ ] Step 4: curve editor in the tray app.
